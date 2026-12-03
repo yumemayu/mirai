@@ -88,6 +88,16 @@ output { display: block; margin: 12px 0; font-weight: 700; }
 main:has(#login) { max-width: 530px; }
 #login button { width: 100%; margin-top: 8px; }
 @media (max-width: 630px) { .grid { display: block; } }
+.monthly-breakdown { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 22px 0 0; }
+.monthly-breakdown div { border-top: 1px solid #ffffff45; padding-top: 10px; }
+.monthly-breakdown dt { color: #e0eee7; font-size: .875rem; }
+.monthly-breakdown dd { margin: 3px 0 0; font-size: clamp(18px,3vw,25px); font-variant-numeric: tabular-nums; font-weight: 650; overflow-wrap: anywhere; }
+.fixed-copy { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 14px; }
+@media (max-width: 450px) {
+ .monthly-breakdown { grid-template-columns: 1fr; gap: 6px; }
+ .monthly-breakdown div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+ .monthly-breakdown dd { text-align: right; }
+}
 </style>
 <header><b>みらい</b><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
 <main><h1 id="heading">今月のお金</h1><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産と運用</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
@@ -226,6 +236,20 @@ async function save(message){
   return 'error';
  }finally{busy=false;el('view').inert=false;el('draft').inert=false}
 }
+function previousMonth(monthKey){
+ const [year,monthNumber]=monthKey.split('-').map(Number);
+ return monthNumber===1?String(year-1).padStart(4,'0')+'-12':String(year).padStart(4,'0')+'-'+String(monthNumber-1).padStart(2,'0');
+}
+function plannedBreakdown(plan,importedTotal,hasImports){
+ const total=(...keys)=>keys.some(key=>plan?.[key]!=''&&plan?.[key]!=null)
+  ?keys.reduce((amount,key)=>amount+Number(plan[key]||0),0):null;
+ const discretionary=total('plans');
+ return [
+  ['生活費',total('fixed','daily')],
+  ['お出かけ・買い物',discretionary===null&&!hasImports?null:(discretionary??0)+importedTotal],
+  ['貯金・投資への積立',total('saving')],
+ ];
+}
 function monthScreen(){
  const ledger=state.ledger[month]||{},r=state.reminder;
  const checked=r?.checked===japanDate().slice(0,7);
@@ -234,7 +258,11 @@ function monthScreen(){
  const imported=state.kondoExpenses?.[month]||[];
  const importedTotal=imported.reduce((total,item)=>total+item.amount,0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)):'—';
- el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p></section><div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ const breakdown=plannedBreakdown(ledger.plan,importedTotal,imported.length>0);
+ const prior=state.ledger[previousMonth(month)]?.plan?.fixed;
+ const canCopy=prior!=null&&prior!=='';
+ const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
+ el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section><div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
  if(imported.length){
   const detail=document.createElement('section');
   detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。</p><ul>'+imported.map(item=>'<li>'+escapeText(item.name)+' · '+yen(item.amount)+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
@@ -242,6 +270,10 @@ function monthScreen(){
  }
  el('view').querySelector('[name=month]').onchange=e=>{if(e.target.value){month=e.target.value;render()}};
  el('kind').value=kind;el('kind').onchange=e=>{kind=e.target.value;render()};
+ if(canCopy&&el('copyFixed'))el('copyFixed').onclick=()=>{
+  el('ledger').elements.fixed.value=prior;
+  el('copyHint').textContent='固定費欄にコピーしました。「収支を保存」で確定します。';
+ };
  el('ledger').onsubmit=e=>{e.preventDefault();state.ledger[month]={...ledger,[kind]:values(e.target)};save('収支を保存しました。')};
  el('reminder').onsubmit=e=>{e.preventDefault();const v=values(e.target);state.reminder={...r,day:+v.day,time:v.time};save('貯金日を保存しました。')};
  if(r)el('calendar').onclick=calendar;
