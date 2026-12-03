@@ -90,7 +90,7 @@ main:has(#login) { max-width: 530px; }
 @media (max-width: 630px) { .grid { display: block; } }
 </style>
 <header><b>みらい</b><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
-<main><h1 id="heading">今月のお金</h1><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産と運用</button></nav><p id="message" role="status"></p><div id="view"></div></main>
+<main><h1 id="heading">今月のお金</h1><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産と運用</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
 <script src="config.js"></script>
 <script>
 const el=id=>document.getElementById(id);
@@ -118,6 +118,7 @@ async function request(path, options={}){
  return body;
 }
 function signIn(){
+ renderDraft();
  document.querySelector('nav').hidden=true;
  el('heading').textContent='家族スペース';
  el('view').innerHTML='<section><h2>招待された方のログイン</h2><p>登録済みのメールアドレスとパスワードでログインしてください。</p><form id="login">'+field('email','メールアドレス','email','','required autocomplete="username"')+field('password','パスワード','password','','required autocomplete="current-password"')+'<button type="submit">ログイン</button></form></section>';
@@ -146,10 +147,66 @@ function signIn(){
   }finally{button.disabled=false}
  };
 }
+
+function webLink(value){
+ try{
+  const url=new URL(value);
+  return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&url.href.length<=2048?url.href:'';
+ }catch{return ''}
+}
+function readDraft(hash){
+ const p=new URLSearchParams(hash.slice(1));
+ const name=p.get('title')?.trim().slice(0,80),id=p.get('id');
+ if(p.get('from')!=='kondo'||!name||!id||id.length>120)return null;
+ const amount=Number(p.get('amount')),date=p.get('date')?.slice(0,7);
+ return {name,id,link:webLink(p.get('url')),amount:Number.isSafeInteger(amount)&&amount>0&&amount<=1e12?amount:'',date:/^\d{4}-(0[1-9]|1[0-2])$/.test(date)?date:''};
+}
+let draft=readDraft(location.hash);
+if(draft)history.replaceState(null,'',location.pathname+location.search);
+function sourceLink(source){
+ const link=webLink(source?.link);
+ return link?'<a href="'+escapeText(link)+'" target="_blank" rel="noopener noreferrer">元のリンク</a>':'';
+}
+function renderDraft(){
+ const panel=el('draft');
+ panel.hidden=!draft||!family;
+ if(panel.hidden){panel.replaceChildren();return}
+ panel.innerHTML='<section><h2>こんどから届いた下書き</h2><form id="importKondo">'+field('name','名前','text',draft.name,'required maxlength="80"')+
+ '<label>保存先<select name="destination"><option value="expense">予定支出</option><option value="goal">貯金目標</option></select></label>'+
+ number('amount','金額（円）',draft.amount,'required min="1" max="1000000000000"')+
+ field('month','予定月・目標の期限','month',draft.date||month,'required')+
+ '<button type="submit">下書きを保存</button> <button type="button" id="dismissDraft">閉じる</button></form><p>'+sourceLink(draft)+'</p></section>';
+ el('dismissDraft').onclick=()=>{if(!busy){draft=null;renderDraft()}};
+ el('importKondo').onsubmit=async e=>{
+  e.preventDefault();
+  if(busy)return;
+  const form=e.currentTarget,v=values(form),name=v.name.trim();
+  if(!name){form.elements.name.focus();return}
+  const source={id:draft.id,link:draft.link};
+  const isGoal=v.destination==='goal';
+  const existing=state.kondoExpenses?.[v.month]||[];
+  if((isGoal?state.goals:existing).some(item=>item.source?.id===source.id)){
+   el('message').textContent='このカードは選んだ保存先に登録済みです。';return;
+  }
+  const previous=state;
+  if(isGoal)state={...state,goals:[...state.goals,{name,target:+v.amount,deadline:v.month,saved:0,source}]};
+  else state={...state,kondoExpenses:{...state.kondoExpenses,[v.month]:[...existing,{name,amount:+v.amount,source}]}};
+  const result=await save(isGoal?'貯金目標に追加しました。':'予定支出に追加しました。');
+  if(result==='saved'){
+   draft=null;tab=isGoal?'goals':'month';month=v.month;render();
+  }else{
+   if(result==='error')state=previous;
+   render();
+   for(const [key,value] of Object.entries(v))el('importKondo').elements[key].value=value;
+  }
+ };
+}
+
 async function save(message){
  if(busy)return;
  busy=true;
  el('view').inert=true;
+ el('draft').inert=true;
  try{
   const url='/rest/v1/mirai_state?family_id=eq.'+family;
   const rows=await request(url+'&revision=eq.'+revision,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({payload:state,revision:revision+1})});
@@ -163,17 +220,26 @@ async function save(message){
    el('message').textContent=message;
   }
   render();
+  return rows.length?'saved':'conflict';
  }catch{
   el('message').textContent='保存を確認できませんでした。通信状況を確認し、必要ならログインし直してください。';
- }finally{busy=false;el('view').inert=false}
+  return 'error';
+ }finally{busy=false;el('view').inert=false;el('draft').inert=false}
 }
 function monthScreen(){
  const ledger=state.ledger[month]||{},r=state.reminder;
  const checked=r?.checked===japanDate().slice(0,7);
  const [year,current,day]=japanDate().split('-').map(Number);
  const due=r&&day>=Math.min(r.day,new Date(year,current,0).getDate());
- const balance=mode=>ledger[mode]?yen(sum(ledger[mode],cashFields,id=>id==='income'?1:-1)):'—';
+ const imported=state.kondoExpenses?.[month]||[];
+ const importedTotal=imported.reduce((total,item)=>total+item.amount,0);
+ const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)):'—';
  el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p></section><div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ if(imported.length){
+  const detail=document.createElement('section');
+  detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。</p><ul>'+imported.map(item=>'<li>'+escapeText(item.name)+' · '+yen(item.amount)+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
+  el('view').append(detail);
+ }
  el('view').querySelector('[name=month]').onchange=e=>{if(e.target.value){month=e.target.value;render()}};
  el('kind').value=kind;el('kind').onchange=e=>{kind=e.target.value;render()};
  el('ledger').onsubmit=e=>{e.preventDefault();state.ledger[month]={...ledger,[kind]:values(e.target)};save('収支を保存しました。')};
@@ -196,7 +262,7 @@ function calendar(){
  el('message').textContent='通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
 }
 function goalsScreen(){
- el('view').innerHTML='<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2><b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
+ el('view').innerHTML='<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
  el('goal').onsubmit=e=>{e.preventDefault();const g=values(e.target);if(!g.name.trim())return;state.goals.push({...g,target:+g.target,saved:0});save('目標を追加しました。')};
  document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();state.goals[form.dataset.goal].saved=+values(form).saved;save('積立額を更新しました。')});
 }
@@ -206,6 +272,7 @@ function assetsScreen(){
  el('sim').onsubmit=e=>{e.preventDefault();const v=values(e.target),n=v.years*12,r=Math.expm1(Math.log1p(v.rate/100)/12);el('result').textContent='試算 '+yen(r?v.monthly*Math.expm1(n*Math.log1p(r))/r:v.monthly*n)+' ／ 積立元本 '+yen(v.monthly*n)};
 }
 function render(){
+ renderDraft();
  el('heading').textContent={month:'今月のお金',goals:'貯める目標',assets:'資産と運用'}[tab];
  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
  ({month:monthScreen,goals:goalsScreen,assets:assetsScreen})[tab]();
