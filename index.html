@@ -33,26 +33,21 @@ async function request(path, options={}){
 function signIn(){
  document.querySelector('nav').hidden=true;
  el('heading').textContent='家族スペース';
- el('view').innerHTML='<section><h2>招待された方のログイン</h2><form id="login">'+field('email','メールアドレス','email','','required autocomplete="email"')+'<button type="submit">ログインコードを送る</button></form><form id="verify" hidden>'+field('token','メールに届いたログインコード','text','','required inputmode="numeric" autocomplete="one-time-code"')+'<button type="submit">ログイン</button></form></section>';
+ el('view').innerHTML='<section><h2>招待された方のログイン</h2><p>登録済みのメールアドレスとパスワードでログインしてください。</p><form id="login">'+field('email','メールアドレス','email','','required autocomplete="username"')+field('password','パスワード','password','','required autocomplete="current-password"')+'<button type="submit">ログイン</button></form></section>';
+ const form=el('login');
+ const button=form.querySelector('button');
  if(!config?.url||!config?.key){
-  el('login').querySelector('button').disabled=true;
+  button.disabled=true;
   el('message').textContent='家族スペースの接続設定が必要です。';
   return;
  }
- let email='';
- el('login').onsubmit=async e=>{
+ form.onsubmit=async e=>{
   e.preventDefault();
-  email=values(e.target).email.trim();
+  if(button.disabled)return;
+  button.disabled=true;
   try{
-   await request('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:false})});
-   el('verify').hidden=false;
-   el('message').textContent='メールに届いたコードを入力してください。';
-  }catch{el('message').textContent='コードを送信できませんでした。招待されたアドレスをご確認ください。';}
- };
- el('verify').onsubmit=async e=>{
-  e.preventDefault();
-  try{
-   session=await request('/auth/v1/verify',{method:'POST',body:JSON.stringify({email,token:values(e.target).token.trim(),type:'email'})});
+   const {email,password}=values(form);
+   session=await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:email.trim(),password})});
    const [row]=await request('/rest/v1/mirai_state?select=family_id,payload,revision');
    if(!row)throw new Error('Membership missing');
    family=row.family_id;state=row.payload;revision=row.revision;
@@ -60,8 +55,8 @@ function signIn(){
    el('signout').hidden=false;el('message').textContent='';render();
   }catch{
    session=null;
-   el('message').textContent='ログインできませんでした。コードと家族スペースへの招待をご確認ください。';
-  }
+   el('message').textContent='ログインできませんでした。登録済みのメールアドレスとパスワードをご確認ください。';
+  }finally{button.disabled=false}
  };
 }
 async function save(message){
