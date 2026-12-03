@@ -98,6 +98,14 @@ main:has(#login) { max-width: 530px; }
  .monthly-breakdown div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
  .monthly-breakdown dd { text-align: right; }
 }
+.record-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap: 0 16px; }
+.comparison-scroll { overflow:auto; }
+.comparison { width:100%; min-width: 370px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.comparison th,.comparison td { text-align:right; padding:9px 8px; border-bottom:1px solid var(--line); }
+.comparison th:first-child { text-align:left; }
+.comparison thead { background:#eff5f0; }
+.muse-tools { margin:10px 0 14px; }
+.muse-tools textarea { width:100%; font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; }
 </style>
 <header><b>みらい</b><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
 <main><h1 id="heading">今月のお金</h1><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産と運用</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
@@ -250,6 +258,41 @@ function plannedBreakdown(plan,importedTotal,hasImports){
   ['貯金・投資への積立',total('saving')],
  ];
 }
+const recordPrevious=new URLSearchParams(location.search).get('record')==='previous';
+if(recordPrevious){month=previousMonth(japanDate().slice(0,7));kind='actual'}
+
+function renderComparison(ledger, importedTotal, hasImports){
+ const categories=[
+  ['手取り収入',['income']],
+  ['生活費',['fixed','daily']],
+  ['お出かけ・買い物',['plans']],
+  ['貯金・投資への積立',['saving']],
+ ];
+ const total=(entry,keys)=>keys.some(key=>entry?.[key]!=null&&entry[key]!=='')
+  ?keys.reduce((amount,key)=>amount+Number(entry[key]||0),0):null;
+ const show=amount=>amount===null?'—':yen(amount);
+ const rows=categories.map(([label,keys])=>{
+  let planned=total(ledger.plan,keys);
+  const actual=total(ledger.actual,keys);
+  if(keys[0]==='plans'&&hasImports)planned=(planned??0)+importedTotal;
+  const delta=planned===null||actual===null?null:actual-planned;
+  return '<tr><th scope="row">'+label+'</th><td>'+show(planned)+'</td><td>'+show(actual)+'</td><td>'+
+   (delta!==null&&delta>0?'+':'')+show(delta)+'</td></tr>';
+ }).join('');
+ return '<section><h2>予算と実績</h2><div class="comparison-scroll"><table class="comparison"><thead><tr>'+
+  '<th scope="col">項目</th><th scope="col">予定</th><th scope="col">実績</th><th scope="col">実績 − 予定</th>'+
+  '</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+}
+
+function musePrompt(targetMonth){
+ return [
+  targetMonth+'の家計実績を「みらい」に入力するため、渡したカード明細を集計してください。',
+  'カードの引き落とし日ではなく、各明細の利用日で対象月を判定してください。口座からのカード引き落としや口座間振替は支出に含めないでください。同じ取引を複数資料から重複計上せず、返金は分類できる場合に支出から差し引いてください。',
+  '振り分けは「固定費（家賃・学費・毎月の契約料）」「変動費（食費・日用品など）」「お出かけ・買い物（旅行や大きな買い物）」です。判断できない明細は「要確認」とし、確定合計から外してください。現金払いは別に渡した記録がある場合だけ足してください。',
+  '結果は円単位で、固定費・変動費・お出かけ／買い物の合計を入力しやすい順に示してください。その後、要確認があれば利用日・店名・金額・分類候補を一覧にしてください。手取り収入や積立額はカード明細から推測しないでください。'
+ ].join('\n\n');
+}
+
 function monthScreen(){
  const ledger=state.ledger[month]||{},r=state.reminder;
  const checked=r?.checked===japanDate().slice(0,7);
@@ -261,8 +304,41 @@ function monthScreen(){
  const breakdown=plannedBreakdown(ledger.plan,importedTotal,imported.length>0);
  const prior=state.ledger[previousMonth(month)]?.plan?.fixed;
  const canCopy=prior!=null&&prior!=='';
+ const recordReminder=state.recordReminder;
+ const recordTools='<section><h2>月次の記録</h2><button id="recordPrevious" type="button">先月の実績を記録</button>'+
+  '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??5,'min="1" max="31" required')+
+  field('time','通知時刻（日本時間）','time',recordReminder?.time??'20:00','required')+
+  '</div><button type="submit">記録日を保存</button></form>'+
+  (recordReminder?'<p><button id="recordCalendar" type="button">記録リマインダーをカレンダーに追加</button></p>':'')+
+  '</section>';
  const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
  el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section><div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ el('view').insertAdjacentHTML('beforeend',renderComparison(ledger,importedTotal,imported.length>0)+recordTools);
+ el('recordPrevious').onclick=()=>{
+  month=previousMonth(japanDate().slice(0,7));kind='actual';render();
+  el('ledger').scrollIntoView({block:'start'});
+  el('museCopy').focus({preventScroll:true});
+ };
+ el('recordReminder').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target);
+  state.recordReminder={day:+v.day,time:v.time};
+  save('記録リマインダーの設定を保存しました。');
+ };
+ if(recordReminder)el('recordCalendar').onclick=()=>calendar(recordReminder,true);
+ if(kind==='actual'){
+  el('ledger').insertAdjacentHTML('afterbegin','<div class="muse-tools"><button type="button" id="museCopy">Muse用の振り分け指示をコピー</button><label id="museFallback" hidden>コピー用の指示<textarea id="museText" rows="8" readonly></textarea></label></div>');
+  el('museCopy').onclick=async ()=>{
+   const prompt=musePrompt(month);
+   try{
+    await navigator.clipboard.writeText(prompt);
+    el('message').textContent='Muse用の指示をコピーしました。';
+   }catch{
+    el('museFallback').hidden=false;
+    const field=el('museText');field.value=prompt;field.focus();field.select();
+   }
+  };
+ }
  if(imported.length){
   const detail=document.createElement('section');
   detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。</p><ul>'+imported.map(item=>'<li>'+escapeText(item.name)+' · '+yen(item.amount)+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
@@ -276,11 +352,12 @@ function monthScreen(){
  };
  el('ledger').onsubmit=e=>{e.preventDefault();state.ledger[month]={...ledger,[kind]:values(e.target)};save('収支を保存しました。')};
  el('reminder').onsubmit=e=>{e.preventDefault();const v=values(e.target);state.reminder={...r,day:+v.day,time:v.time};save('貯金日を保存しました。')};
- if(r)el('calendar').onclick=calendar;
+ if(r)el('calendar').onclick=()=>calendar(r);
  if(el('confirm'))el('confirm').onclick=()=>{state.reminder.checked=japanDate().slice(0,7);save('今月の積立を確認済みにしました。')};
 }
-function calendar(){
- const r=state.reminder;
+function calendar(r,record=false){
+ const summary=record?'みらい｜先月の家計実績を記録':'みらい｜貯金日の確認';
+ const note=record?'先月のカード明細を確認して実績を入力':'今月の積立を確認';
  const [y,m,d]=japanDate().split('-').map(Number);
  const first=new Date(Date.UTC(y,m-1+Number(d>Math.min(r.day,new Date(y,m,0).getDate())),1));
  const year=first.getUTCFullYear(),mon=first.getUTCMonth()+1;
@@ -288,9 +365,9 @@ function calendar(){
  const start=year+pad(mon)+pad(Math.min(r.day,new Date(year,mon,0).getDate()))+'T'+r.time.replace(':','')+'00';
  const stamp=new Date().toISOString().replace(/[-:]|\.\d{3}/g,'');
  const rule=r.day<=28?'BYMONTHDAY='+r.day:'BYMONTHDAY='+Array.from({length:r.day-27},(_,i)=>i+28).join(',')+';BYSETPOS=-1';
- const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mirai//Savings//JA','BEGIN:VTIMEZONE','TZID:Asia/Tokyo','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','END:STANDARD','END:VTIMEZONE','BEGIN:VEVENT','UID:mirai-'+Date.now()+'@local','DTSTAMP:'+stamp,'DTSTART;TZID=Asia/Tokyo:'+start,'DURATION:PT5M','RRULE:FREQ=MONTHLY;'+rule,'SUMMARY:みらい｜貯金日の確認','BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:今月の積立を確認','END:VALARM','END:VEVENT','END:VCALENDAR',''];
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mirai//Savings//JA','BEGIN:VTIMEZONE','TZID:Asia/Tokyo','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','END:STANDARD','END:VTIMEZONE','BEGIN:VEVENT','UID:mirai-'+Date.now()+'@local','DTSTAMP:'+stamp,'DTSTART;TZID=Asia/Tokyo:'+start,'DURATION:PT5M','RRULE:FREQ=MONTHLY;'+rule,'SUMMARY:'+summary,...(record?['URL:https://yumemayu.github.io/mirai/?record=previous']:[]),'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:'+note,'END:VALARM','END:VEVENT','END:VCALENDAR',''];
  const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
- const link=document.createElement('a');link.href=url;link.download='mirai-savings.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const link=document.createElement('a');link.href=url;link.download=record?'mirai-monthly-record.ics':'mirai-savings.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  el('message').textContent='通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
 }
 function goalsScreen(){
