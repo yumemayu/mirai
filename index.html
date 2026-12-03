@@ -1,0 +1,139 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>みらい</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#f1f4f2;color:#1b302a;font:16px system-ui,sans-serif}header{background:#fff;padding:18px 5vw;display:flex;justify-content:space-between;align-items:center}header b{font-size:24px;letter-spacing:.15em}a{color:#285447}main{max-width:1000px;margin:auto;padding:28px 18px 60px}h1{font-size:clamp(30px,5vw,46px);margin:12px 0 20px}h2{font-size:21px;margin:0 0 14px}nav{display:flex;gap:8px;flex-wrap:wrap}button,input,select{font:inherit}button{padding:10px 14px;border:0;border-radius:8px;background:#dceae2;color:#173b30;cursor:pointer}button:hover{filter:brightness(.94)}button[aria-pressed=true],button[type=submit]{background:#183f34;color:white}small,p{color:#4a655a}section{background:white;border:1px solid #dce5df;border-radius:19px;padding:22px;margin-bottom:15px}.hero{background:#183f34;color:white;padding:28px}.hero p{color:#cae0d5}.hero strong{display:block;font-size:clamp(35px,8vw,62px);font-weight:600}.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}label{display:grid;gap:5px;margin:10px 0}input,select{border:1px solid #acbeb4;border-radius:8px;padding:8px;background:white;width:100%;color:inherit}progress{width:100%;accent-color:#377762}output{display:block;margin:12px 0;font-weight:bold}#message:empty{display:none}#view{margin-top:18px}@media(max-width:630px){.grid{display:block}}
+</style>
+<header><b>みらい</b><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
+<main><h1 id="heading">今月のお金</h1><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産と運用</button></nav><p id="message" role="status"></p><div id="view"></div></main>
+<script src="config.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+const config=window.MIRAI_CONFIG;
+let session=null, family=null, revision=0, busy=false;
+let state={ledger:{},goals:[],assets:{},reminder:null};
+
+const japanDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',dateStyle:'short'}).format(new Date());
+const yen=n=>new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(n);
+const escapeText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const field=(name,label,type,value='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+escapeText(value)+'" '+attrs+'></label>';
+const number=(name,label,value='',attrs='min="0" max="1000000000000"')=>field(name,label,'number',value,attrs);
+const values=form=>Object.fromEntries(new FormData(form));
+const cashFields=[['income','手取り収入'],['fixed','固定費'],['daily','変動費'],['plans','お出かけ・買い物'],['saving','貯金・投資への積立']];
+const assetFields=[['cash','預金'],['invest','投資の評価額'],['crypto','暗号資産の円換算額']];
+const sum=(record,fields,sign=()=>1)=>fields.reduce((total,[id])=>total+sign(id)*Number(record[id]||0),0);
+let tab='month',month=japanDate().slice(0,7),kind='plan';
+async function request(path, options={}){
+ const response=await fetch(config.url.replace(/\/$/,'')+path,{
+   ...options, headers:{apikey:config.key,'Content-Type':'application/json',
+     ...(session?{Authorization:'Bearer '+session.access_token}:{}),...options.headers}
+ });
+ const body=await response.json().catch(()=>null);
+ if(!response.ok)throw new Error(body?.message||body?.msg||'通信できませんでした');
+ return body;
+}
+function signIn(){
+ document.querySelector('nav').hidden=true;
+ el('heading').textContent='家族スペース';
+ el('view').innerHTML='<section><h2>招待された方のログイン</h2><form id="login">'+field('email','メールアドレス','email','','required autocomplete="email"')+'<button type="submit">ログインコードを送る</button></form><form id="verify" hidden>'+field('token','メールに届いたログインコード','text','','required inputmode="numeric" autocomplete="one-time-code"')+'<button type="submit">ログイン</button></form></section>';
+ if(!config?.url||!config?.key){
+  el('login').querySelector('button').disabled=true;
+  el('message').textContent='家族スペースの接続設定が必要です。';
+  return;
+ }
+ let email='';
+ el('login').onsubmit=async e=>{
+  e.preventDefault();
+  email=values(e.target).email.trim();
+  try{
+   await request('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:false})});
+   el('verify').hidden=false;
+   el('message').textContent='メールに届いたコードを入力してください。';
+  }catch{el('message').textContent='コードを送信できませんでした。招待されたアドレスをご確認ください。';}
+ };
+ el('verify').onsubmit=async e=>{
+  e.preventDefault();
+  try{
+   session=await request('/auth/v1/verify',{method:'POST',body:JSON.stringify({email,token:values(e.target).token.trim(),type:'email'})});
+   const [row]=await request('/rest/v1/mirai_state?select=family_id,payload,revision');
+   if(!row)throw new Error('Membership missing');
+   family=row.family_id;state=row.payload;revision=row.revision;
+   document.querySelector('nav').hidden=false;
+   el('signout').hidden=false;el('message').textContent='';render();
+  }catch{
+   session=null;
+   el('message').textContent='ログインできませんでした。コードと家族スペースへの招待をご確認ください。';
+  }
+ };
+}
+async function save(message){
+ if(busy)return;
+ busy=true;
+ el('view').inert=true;
+ try{
+  const url='/rest/v1/mirai_state?family_id=eq.'+family;
+  const rows=await request(url+'&revision=eq.'+revision,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({payload:state,revision:revision+1})});
+  if(!rows.length){
+   const [latest]=await request(url+'&select=payload,revision');
+   if(!latest)throw new Error('Membership missing');
+   state=latest.payload;revision=latest.revision;
+   el('message').textContent='別の端末で更新されました。最新の内容を表示しました。入力し直してください。';
+  }else{
+   revision=rows[0].revision;
+   el('message').textContent=message;
+  }
+  render();
+ }catch{
+  el('message').textContent='保存を確認できませんでした。通信状況を確認し、必要ならログインし直してください。';
+ }finally{busy=false;el('view').inert=false}
+}
+function monthScreen(){
+ const ledger=state.ledger[month]||{},r=state.reminder;
+ const checked=r?.checked===japanDate().slice(0,7);
+ const [year,current,day]=japanDate().split('-').map(Number);
+ const due=r&&day>=Math.min(r.day,new Date(year,current,0).getDate());
+ const balance=mode=>ledger[mode]?yen(sum(ledger[mode],cashFields,id=>id==='income'?1:-1)):'—';
+ el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p></section><div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ el('view').querySelector('[name=month]').onchange=e=>{if(e.target.value){month=e.target.value;render()}};
+ el('kind').value=kind;el('kind').onchange=e=>{kind=e.target.value;render()};
+ el('ledger').onsubmit=e=>{e.preventDefault();state.ledger[month]={...ledger,[kind]:values(e.target)};save('収支を保存しました。')};
+ el('reminder').onsubmit=e=>{e.preventDefault();const v=values(e.target);state.reminder={...r,day:+v.day,time:v.time};save('貯金日を保存しました。')};
+ if(r)el('calendar').onclick=calendar;
+ if(el('confirm'))el('confirm').onclick=()=>{state.reminder.checked=japanDate().slice(0,7);save('今月の積立を確認済みにしました。')};
+}
+function calendar(){
+ const r=state.reminder;
+ const [y,m,d]=japanDate().split('-').map(Number);
+ const first=new Date(Date.UTC(y,m-1+Number(d>Math.min(r.day,new Date(y,m,0).getDate())),1));
+ const year=first.getUTCFullYear(),mon=first.getUTCMonth()+1;
+ const pad=n=>String(n).padStart(2,'0');
+ const start=year+pad(mon)+pad(Math.min(r.day,new Date(year,mon,0).getDate()))+'T'+r.time.replace(':','')+'00';
+ const stamp=new Date().toISOString().replace(/[-:]|\.\d{3}/g,'');
+ const rule=r.day<=28?'BYMONTHDAY='+r.day:'BYMONTHDAY='+Array.from({length:r.day-27},(_,i)=>i+28).join(',')+';BYSETPOS=-1';
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mirai//Savings//JA','BEGIN:VTIMEZONE','TZID:Asia/Tokyo','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','END:STANDARD','END:VTIMEZONE','BEGIN:VEVENT','UID:mirai-'+Date.now()+'@local','DTSTAMP:'+stamp,'DTSTART;TZID=Asia/Tokyo:'+start,'DURATION:PT5M','RRULE:FREQ=MONTHLY;'+rule,'SUMMARY:みらい｜貯金日の確認','BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:今月の積立を確認','END:VALARM','END:VEVENT','END:VCALENDAR',''];
+ const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download='mirai-savings.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ el('message').textContent='通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
+}
+function goalsScreen(){
+ el('view').innerHTML='<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2><b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
+ el('goal').onsubmit=e=>{e.preventDefault();const g=values(e.target);if(!g.name.trim())return;state.goals.push({...g,target:+g.target,saved:0});save('目標を追加しました。')};
+ document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();state.goals[form.dataset.goal].saved=+values(form).saved;save('積立額を更新しました。')});
+}
+function assetsScreen(){
+ el('view').innerHTML='<div class="grid"><section><h2>家族の資産</h2><p>合計 <b>'+yen(sum(state.assets,assetFields))+'</b></p><form id="asset">'+assetFields.map(([id,label])=>number(id,label,state.assets[id]??'')).join('')+'<button type="submit">残高を保存</button></form></section><section><h2>積立シミュレーション</h2><form id="sim">'+number('monthly','毎月の積立額',20000)+number('years','期間（年）',10,'required min="1" max="50"')+number('rate','仮定する年率（%）',0,'required min="-99" max="100" step="0.1"')+'<button type="submit">試算する</button><output id="result"></output><small>月末積立。税金・手数料を含まない試算です。</small></form></section></div>';
+ el('asset').onsubmit=e=>{e.preventDefault();state.assets=values(e.target);save('残高を保存しました。')};
+ el('sim').onsubmit=e=>{e.preventDefault();const v=values(e.target),n=v.years*12,r=Math.expm1(Math.log1p(v.rate/100)/12);el('result').textContent='試算 '+yen(r?v.monthly*Math.expm1(n*Math.log1p(r))/r:v.monthly*n)+' ／ 積立元本 '+yen(v.monthly*n)};
+}
+function render(){
+ el('heading').textContent={month:'今月のお金',goals:'貯める目標',assets:'資産と運用'}[tab];
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
+ ({month:monthScreen,goals:goalsScreen,assets:assetsScreen})[tab]();
+}
+document.querySelector('nav').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;el('message').textContent='';render()}};
+el('signout').onclick=async ()=>{
+ if(busy)return;
+ try{await request('/auth/v1/logout',{method:'POST'})}catch{}
+ session=null;family=null;state={ledger:{},goals:[],assets:{},reminder:null};
+ el('signout').hidden=true;el('message').textContent='';signIn();
+};
+signIn();
+</script></html>
