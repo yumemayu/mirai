@@ -149,12 +149,14 @@ const field=(name,label,type,value='',attrs='')=>'<label>'+label+'<input name="'
 const number=(name,label,value='',attrs='min="0" max="1000000000000"')=>field(name,label,'number',value,attrs);
 const values=form=>Object.fromEntries(new FormData(form));
 const cashFields=[['income','手取り収入'],['fixed','固定費'],['daily','変動費'],['plans','お出かけ・買い物'],['saving','貯金・投資への積立']];
-const DEFAULT_ENVELOPES=[{name:'おやつ',budget:''},{name:'フルーツ',budget:''},{name:'ビーズ',budget:''}];
+const DEFAULT_ENVELOPES=[{name:'おやつ',budget:''},{name:'フルーツ',budget:''},{name:'ビーズ',budget:''},{name:'毛糸',budget:''},{name:'工作',budget:''}];
 function envelopeList(){return (Array.isArray(state.envelopes)?state.envelopes:DEFAULT_ENVELOPES).map(env=>env.name==='ビーズ（クラフト）'?{...env,name:'ビーズ'}:env);}
 function envEmoji(name){
  if(name.includes('おやつ'))return '🍪';
  if(name.includes('フルーツ'))return '🍎';
  if(name.includes('ビーズ'))return '📿';
+ if(name.includes('毛糸'))return '🧶';
+ if(name.includes('工作'))return '✂️';
  if(name.includes('パン'))return '🍞';
  if(name.includes('お茶')||name.includes('コーヒー')||name.includes('ドリンク'))return '🥤';
  return '✨';
@@ -434,7 +436,7 @@ function monthScreen(){
   envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li>'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+' <button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button></form>';
  }
  const addForm=openAdd?'<form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form>':'';
- const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+'"><span>'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><small>'+envLeftText(env,i)+'</small></button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[3].bg+';--env-ink:'+ENV_COLORS[3].ink+';--env-active:'+ENV_COLORS[3].active+'"><span>＋ 追加</span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
+ const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+'"><span>'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><small>'+envLeftText(env,i)+'</small></button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span>＋ 追加</span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
