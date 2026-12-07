@@ -115,7 +115,7 @@ main:has(#login) { max-width: 530px; }
 const el=id=>document.getElementById(id);
 const config=window.MIRAI_CONFIG;
 let session=null, family=null, revision=0, busy=false;
-let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null};
+let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[]};
 
 const japanDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',dateStyle:'short'}).format(new Date());
 const yen=n=>new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(n);
@@ -454,8 +454,32 @@ function goalsScreen(){
  document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();state.goals[form.dataset.goal].saved=+values(form).saved;save('積立額を更新しました。')});
 }
 function assetsScreen(){
- el('view').innerHTML='<div class="grid"><section><h2>家族の資産</h2><p>合計 <b>'+yen(sum(state.assets,assetFields))+'</b></p><form id="asset">'+assetFields.map(([id,label])=>number(id,label,state.assets[id]??'')).join('')+'<button type="submit">残高を保存</button></form></section><section><h2>積立シミュレーション</h2><form id="sim">'+number('monthly','毎月の積立額',20000)+number('years','期間（年）',10,'required min="1" max="50"')+number('rate','仮定する年率（%）',0,'required min="-99" max="100" step="0.1"')+'<button type="submit">試算する</button><output id="result"></output><small>月末積立。税金・手数料を含まない試算です。</small></form></section></div>';
- el('asset').onsubmit=e=>{e.preventDefault();state.assets=values(e.target);save('残高を保存しました。')};
+ const history=(state.assetHistory||[]).slice().sort((a,b)=>a.month<b.month?-1:1);
+ const first=history[0];
+ const prev=history.length>1?history[history.length-2]:null;
+ const current=state.assets||{};
+ const total=sum(current,assetFields);
+ const growth=first&&first.total>0?(total-first.total)/first.total:0;
+ const size=Math.max(0,Math.min(1,growth/0.25));
+ const stage=growth<0.02?['わかぎ','少しずつ育ってきたよ']:growth<0.10?['木','りっぱな木になってきたよ']:growth<0.25?['花ざかり','花が咲いたよ。順調に育っているよ']:['みのり','実がなったよ。資産がしっかり育っているよ'];
+ const trunkH=Math.round(15+size*75),trunkY=175-trunkH,canopyY=trunkY-28;
+ const canopyR=size<=0?6:Math.round(12+size*35);
+ const green=growth<0.02?'#a8d5a2':growth<0.10?'#7cbb72':growth<0.25?'#5da355':'#3f7a3d';
+ const barColors=['#7fb3d5','#5da355','#e0a83c'];
+ const monthSaving=Number(state.ledger?.[japanDate().slice(0,7)]?.plan?.saving||0);
+ const treeSection=history.length
+  ?'<section><h2>資産の木</h2><svg viewBox="0 0 220 190" style="width:100%;max-width:340px;height:auto;display:block;margin:auto;" role="img" aria-label="資産の木"><ellipse cx="110" cy="176" rx="92" ry="9" fill="#8fae8b" opacity="0.45"/><rect x="104" y="'+trunkY+'" width="12" height="'+trunkH+'" rx="3" fill="#8a5a3b"/><circle cx="110" cy="'+canopyY+'" r="'+canopyR+'" fill="'+green+'"/><circle cx="82" cy="'+(canopyY+18)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/><circle cx="138" cy="'+(canopyY+18)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/>'+(growth>=0.10?'<g fill="#f6a8c0"><circle cx="92" cy="'+(canopyY-12)+'" r="4"/><circle cx="128" cy="'+(canopyY-18)+'" r="4"/><circle cx="110" cy="'+(canopyY-26)+'" r="4"/><circle cx="74" cy="'+(canopyY+8)+'" r="4"/><circle cx="146" cy="'+(canopyY+8)+'" r="4"/></g>':'')+(growth>=0.25?'<g fill="#e2574c"><circle cx="100" cy="'+(canopyY-4)+'" r="4.5"/><circle cx="122" cy="'+(canopyY+4)+'" r="4.5"/><circle cx="88" cy="'+(canopyY+22)+'" r="4.5"/><circle cx="134" cy="'+(canopyY+26)+'" r="4.5"/></g>':'')+'</svg><p style="text-align:center"><b>'+stage[0]+'</b> · '+stage[1]+'</p><p style="text-align:center">総資産 <b>'+yen(total)+'</b>（はじめ '+yen(first.total)+' から '+(growth>=0?'+':'')+Math.round(growth*100)+'％）</p><p style="text-align:center">'+(prev?('前月比 '+(total-prev.total>=0?'+':'−')+yen(Math.abs(total-prev.total))):'はじめの記録です')+(monthSaving>0?' · 今月の積立予定 '+yen(monthSaving):'')+'</p><div style="display:flex;height:12px;border-radius:6px;overflow:hidden;margin:12px 0 6px;border:1px solid var(--hatch-widget-border);">'+assetFields.map(([id],i)=>'<div style="width:'+(total>0?Number(current[id]||0)/total*100:0)+'%;background:'+barColors[i]+'"></div>').join('')+'</div><p style="text-align:center;color:var(--hatch-widget-muted);font-size:.85rem">預金 '+yen(Number(current.cash||0))+' · 投資 '+yen(Number(current.invest||0))+' · 暗号資産 '+yen(Number(current.crypto||0))+'</p>'+(history.length>1?'<p>記録</p><ul>'+history.slice(-12).map(h=>'<li>'+h.month+' · '+yen(h.total)+'</li>').join('')+'</ul>':'')+'</section>'
+  :'<section><h2>資産の木</h2><p>残高を保存すると、ここに木が生えます。毎月保存するたびに、木が育っていきます。</p></section>';
+ el('view').innerHTML=treeSection+'<div class="grid"><section><h2>家族の資産</h2><p>合計 <b>'+yen(total)+'</b></p><form id="asset">'+assetFields.map(([id,label])=>number(id,label,state.assets[id]??'')).join('')+'<button type="submit">残高を保存</button></form></section><section><h2>積立シミュレーション</h2><form id="sim">'+number('monthly','毎月の積立額',20000)+number('years','期間（年）',10,'required min="1" max="50"')+number('rate','仮定する年率（%）',0,'required min="-99" max="100" step="0.1"')+'<button type="submit">試算する</button><output id="result"></output><small>月末積立。税金・手数料を含まない試算です。</small></form></section></div>';
+ el('asset').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target);
+  state.assets=v;
+  const snap={month:japanDate().slice(0,7),cash:+v.cash||0,invest:+v.invest||0,crypto:+v.crypto||0};
+  snap.total=snap.cash+snap.invest+snap.crypto;
+  state.assetHistory=[...(state.assetHistory||[]).filter(x=>x.month!==snap.month),snap].sort((a,b)=>a.month<b.month?-1:1).slice(-24);
+  save('残高を保存しました。');
+ };
  el('sim').onsubmit=e=>{e.preventDefault();const v=values(e.target),n=v.years*12,r=Math.expm1(Math.log1p(v.rate/100)/12);el('result').textContent='試算 '+yen(r?v.monthly*Math.expm1(n*Math.log1p(r))/r:v.monthly*n)+' ／ 積立元本 '+yen(v.monthly*n)};
 }
 function render(){
@@ -469,7 +493,7 @@ el('signout').onclick=async ()=>{
  if(busy)return;
  try{await request('/auth/v1/logout',{method:'POST'})}catch{}
  session=null;try{localStorage.removeItem('mirai-session')}catch{}
- family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null};
+ family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[]};
  el('signout').hidden=true;el('message').textContent='';signIn();
 };
 async function restoreSession(){
