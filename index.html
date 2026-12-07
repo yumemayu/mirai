@@ -67,6 +67,10 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
 .env ul li { padding: 2px 0; }
 .env-entry-del { min-height: 0; padding: 2px 8px; box-shadow: none; }
+.env-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: #fff; border: 1px solid var(--line); }
+.env-btn small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+.env-btn[aria-pressed=true] small { color: #fff; }
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
 section {
@@ -146,6 +150,14 @@ const values=form=>Object.fromEntries(new FormData(form));
 const cashFields=[['income','手取り収入'],['fixed','固定費'],['daily','変動費'],['plans','お出かけ・買い物'],['saving','貯金・投資への積立']];
 const DEFAULT_ENVELOPES=[{name:'おやつ',budget:''},{name:'フルーツ',budget:''},{name:'ビーズ（クラフト）',budget:''}];
 function envelopeList(){return Array.isArray(state.envelopes)?state.envelopes:DEFAULT_ENVELOPES;}
+function envEmoji(name){
+ if(name.includes('おやつ'))return '🍪';
+ if(name.includes('フルーツ'))return '🍎';
+ if(name.includes('ビーズ'))return '📿';
+ if(name.includes('パン'))return '🍞';
+ if(name.includes('お茶')||name.includes('コーヒー')||name.includes('ドリンク'))return '🥤';
+ return '✨';
+}
 const assetFields=[['cash','預金'],['invest','投資の評価額'],['crypto','暗号資産の円換算額']];
 const sum=(record,fields,sign=()=>1)=>fields.reduce((total,[id])=>total+sign(id)*Number(record[id]||0),0);
 let tab='month',month=japanDate().slice(0,7),kind='plan';
@@ -204,6 +216,7 @@ function readDraft(hash){
  return {name,id,link:webLink(p.get('url')),amount:Number.isSafeInteger(amount)&&amount>0&&amount<=1e12?amount:'',date:/^\d{4}-(0[1-9]|1[0-2])$/.test(date)?date:''};
 }
 let lastBudgeted=null;
+let openEnv=null,openAdd=false;
 let draft=readDraft(location.hash);
 if(!draft){
  try{draft=JSON.parse(sessionStorage.getItem('mirai-kondo-draft')||'null')}catch{}
@@ -398,10 +411,20 @@ function monthScreen(){
   return [];
  };
  const envSums=envelopes.map(env=>envEntries(env.name).reduce((t,e)=>t+Number(e.amount||0),0));
- const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。つい買いすぎるものの「あと」を、ここで見ます。買ったらその場で追加してください。</p><form id="envelopes">'+envelopes.map((env,i)=>{
-  const entries=envEntries(env.name);
-  return '<div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft'+i+'"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget'+i+'" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><div class="bar"><div id="envBar'+i+'"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li>'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+' <button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div>';
- }).join('')+'<button type="submit">月予算を保存</button></form><form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form></section>';
+ const openIdx=envelopes.findIndex(env=>env.name===openEnv);
+ const envLeftText=(env,i)=>{
+  const b=env.budget;
+  if(b===''||b==null)return '予算未設定';
+  const remain=+b-envSums[i];
+  return remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
+ };
+ let envDetail='';
+ if(openIdx>=0){
+  const env=envelopes[openIdx],i=openIdx,entries=envEntries(env.name);
+  envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li>'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+' <button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button></form>';
+ }
+ const addForm=openAdd?'<form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form>':'';
+ const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>'<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'"><span>'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><small>'+envLeftText(env,i)+'</small></button>').join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'"><span>＋ 追加</span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
@@ -465,26 +488,36 @@ function monthScreen(){
  el('weeklyReview').elements.spent.addEventListener('input',updateWeeklyLeft);
  updateWeeklyLeft();
  const updateEnvelopes=()=>{
-  envelopes.forEach((env,i)=>{
-   const form=el('envelopes');
-   const budget=form.elements['envBudget'+i].value;
-   const s=envSums[i];
-   const left=el('envLeft'+i),bar=el('envBar'+i);
-   if(budget===''){left.textContent='予算を入れてください';left.style.color='';bar.style.width='0%';bar.className='';return}
-   const b=+budget;
-   const remain=b-s;
-   left.textContent=remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
-   left.style.color=remain>=0?'':'#c0392b';
-   bar.style.width=b>0?Math.min(100,Math.round(s/b*100))+'%':(s>0?'100%':'0%');
-   bar.className=remain>=0?'':'over';
-  });
+  if(openIdx<0)return;
+  const form=el('envelopes');
+  if(!form)return;
+  const budget=form.elements.envBudget.value;
+  const s=envSums[openIdx];
+  const left=el('envLeft0'),bar=el('envBar0');
+  if(budget===''){left.textContent='予算を入れてください';left.style.color='';bar.style.width='0%';bar.className='';return}
+  const b=+budget,remain=b-s;
+  left.textContent=remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
+  left.style.color=remain>=0?'':'#c0392b';
+  bar.style.width=b>0?Math.min(100,Math.round(s/b*100))+'%':(s>0?'100%':'0%');
+  bar.className=remain>=0?'':'over';
  };
- el('envelopes').addEventListener('input',updateEnvelopes);
- updateEnvelopes();
- el('envelopes').onsubmit=e=>{
+ if(el('envelopes')){el('envelopes').addEventListener('input',updateEnvelopes);updateEnvelopes();}
+ document.querySelectorAll('.env-btn[data-idx]').forEach(btn=>btn.onclick=()=>{
+  const name=envelopes[+btn.dataset.idx].name;
+  openEnv=openEnv===name?null:name;
+  openAdd=false;
+  render();
+ });
+ document.querySelectorAll('.env-btn[data-add]').forEach(btn=>btn.onclick=()=>{
+  openAdd=!openAdd;
+  openEnv=null;
+  render();
+ });
+ if(el('envelopes'))el('envelopes').onsubmit=e=>{
   e.preventDefault();
   const form=e.currentTarget;
-  state.envelopes=envelopes.map((env,i)=>({name:env.name,budget:form.elements['envBudget'+i].value===''?'':+form.elements['envBudget'+i].value}));
+  const b=form.elements.envBudget.value;
+  state.envelopes=envelopes.map(env=>env.name===openEnv?{name:env.name,budget:b===''?'':+b}:{...env});
   save('月予算を保存しました。');
  };
  document.querySelectorAll('.env-add-btn').forEach(btn=>btn.onclick=()=>{
@@ -515,18 +548,20 @@ function monthScreen(){
   state.envelopeSpent=map;
   save('追加した分を削除しました。');
  });
- el('addEnvelope').onsubmit=e=>{
+ if(el('addEnvelope'))el('addEnvelope').onsubmit=e=>{
   e.preventDefault();
   const v=values(e.target),name=(v.newName||'').trim();
   if(!name){e.target.elements.newName.focus();return}
   const list=envelopeList();
   if(list.some(env=>env.name===name)){el('message').textContent='その名前はすでに入っています。';return}
   state.envelopes=[...list,{name,budget:v.newBudget===''?'':+v.newBudget}];
+  openEnv=name;openAdd=false;
   save('「'+name+'」を追加しました。');
  };
  document.querySelectorAll('.env-del').forEach(btn=>btn.onclick=()=>{
   const list=envelopeList();
   const removed=list[+btn.dataset.idx];
+  openEnv=null;
   state.envelopes=list.filter((_,i)=>i!==+btn.dataset.idx);
   const spentMap={...((state.envelopeSpent||{})[month]||{})};
   delete spentMap[removed.name];
