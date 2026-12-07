@@ -68,9 +68,10 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env ul li { padding: 2px 0; }
 .env-entry-del { min-height: 0; padding: 2px 8px; box-shadow: none; }
 .env-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-.env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: #fff; border: 1px solid var(--line); }
-.env-btn small { font-weight: 400; color: var(--muted); font-size: .8rem; }
-.env-btn[aria-pressed=true] small { color: #fff; }
+.env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: var(--env-bg,#fff); color: var(--env-ink,#173d32); border: 1px solid transparent; }
+.env-btn small { font-weight: 400; color: var(--env-ink,#49625d); opacity: .75; font-size: .8rem; }
+.env-btn[aria-pressed=true] { background: var(--env-active); color: #fff; }
+.env-btn[aria-pressed=true] small { color: #fff; opacity: 1; }
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
 section {
@@ -158,6 +159,15 @@ function envEmoji(name){
  if(name.includes('お茶')||name.includes('コーヒー')||name.includes('ドリンク'))return '🥤';
  return '✨';
 }
+const ENV_COLORS=[
+ {bg:'#fde8d3',ink:'#7a4a1f',active:'linear-gradient(120deg,#f0a868,#e08a3e)'},
+ {bg:'#fde0e0',ink:'#7a2e2e',active:'linear-gradient(120deg,#ef9a9a,#e57373)'},
+ {bg:'#e9e2f7',ink:'#4e3a7a',active:'linear-gradient(120deg,#a98fd8,#8a68c8)'},
+ {bg:'#dcf0dd',ink:'#2e5a34',active:'linear-gradient(120deg,#8fce8f,#5da355)'},
+ {bg:'#fdeef6',ink:'#7a2e52',active:'linear-gradient(120deg,#f2a0c0,#e57ba5)'},
+ {bg:'#e0f0f5',ink:'#1f4e5f',active:'linear-gradient(120deg,#8fc8dd,#5aa8c4)'},
+];
+function envColor(i){return ENV_COLORS[i%ENV_COLORS.length];}
 const assetFields=[['cash','預金'],['invest','投資の評価額'],['crypto','暗号資産の円換算額']];
 const sum=(record,fields,sign=()=>1)=>fields.reduce((total,[id])=>total+sign(id)*Number(record[id]||0),0);
 let tab='month',month=japanDate().slice(0,7),kind='plan';
@@ -424,7 +434,7 @@ function monthScreen(){
   envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li>'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+' <button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button></form>';
  }
  const addForm=openAdd?'<form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form>':'';
- const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>'<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'"><span>'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><small>'+envLeftText(env,i)+'</small></button>').join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'"><span>＋ 追加</span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
+ const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+'"><span>'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><small>'+envLeftText(env,i)+'</small></button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[3].bg+';--env-ink:'+ENV_COLORS[3].ink+';--env-active:'+ENV_COLORS[3].active+'"><span>＋ 追加</span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
