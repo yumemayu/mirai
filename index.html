@@ -104,6 +104,7 @@ main:has(#login) { max-width: 530px; }
 .comparison th,.comparison td { text-align:right; padding:9px 8px; border-bottom:1px solid var(--line); }
 .comparison th:first-child { text-align:left; }
 .comparison thead { background:#eff5f0; }
+.week-dots { letter-spacing:5px; font-size:1.1rem; }
 .muse-tools { margin:10px 0 14px; }
 .muse-tools textarea { width:100%; font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; }
 </style>
@@ -114,7 +115,7 @@ main:has(#login) { max-width: 530px; }
 const el=id=>document.getElementById(id);
 const config=window.MIRAI_CONFIG;
 let session=null, family=null, revision=0, busy=false;
-let state={ledger:{},goals:[],assets:{},reminder:null};
+let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null};
 
 const japanDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',dateStyle:'short'}).format(new Date());
 const yen=n=>new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(n);
@@ -309,6 +310,23 @@ function musePrompt(targetMonth){
  ].join('\n\n');
 }
 
+function mondayOf(dateStr){
+ const [y,m,d]=dateStr.split('-').map(Number);
+ const date=new Date(Date.UTC(y,m-1,d));
+ date.setUTCDate(date.getUTCDate()-((date.getUTCDay()+6)%7));
+ return date.toISOString().slice(0,10);
+}
+function weekLabel(start){
+ const [y,m,d]=start.split('-').map(Number);
+ const fmt=dt=>dt.getUTCMonth()+1+'/'+dt.getUTCDate();
+ return fmt(new Date(Date.UTC(y,m-1,d)))+'〜'+fmt(new Date(Date.UTC(y,m-1,d+6)));
+}
+function mondaysOfMonth(monthKey){
+ const [y,m]=monthKey.split('-').map(Number);
+ const out=[];let d=new Date(Date.UTC(y,m-1,1));
+ while(d.getUTCMonth()===m-1){if(d.getUTCDay()===1)out.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1);}
+ return out;
+}
 function monthScreen(){
  const ledger=state.ledger[month]||{},r=state.reminder;
  const checked=r?.checked===japanDate().slice(0,7);
@@ -321,6 +339,15 @@ function monthScreen(){
  const prior=state.ledger[previousMonth(month)]?.plan?.fixed;
  const canCopy=prior!=null&&prior!=='';
  const recordReminder=state.recordReminder;
+ const weekStart=mondayOf(japanDate());
+ const weekly=state.weekly||{};
+ const weekEntry=weekly[weekStart]||{};
+ const daysInMonth=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate();
+ const weeklyBase=Number(ledger.plan?.daily||0)+Number(ledger.plan?.plans||0);
+ const weeklyPace=weeklyBase>0?Math.round(weeklyBase/(daysInMonth/7)):null;
+ const weekDots=mondaysOfMonth(month).map(k=>weekly[k]?.checked?'●':'○').join('');
+ const wr=state.weeklyReminder;
+ const weeklyHtml='<section><h2>今週の振り返り</h2><p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p><form id="weeklyReview">'+number('spent','今週使った金額（円）',weekEntry.spent??'')+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'')+'</section>';
  const recordTools='<section><h2>月次の記録</h2><button id="recordPrevious" type="button">先月の実績を記録</button>'+
   '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??5,'min="1" max="31" required')+
   field('time','通知時刻（日本時間）','time',recordReminder?.time??'20:00','required')+
@@ -328,7 +355,7 @@ function monthScreen(){
   (recordReminder?'<p><button id="recordCalendar" type="button">記録リマインダーをカレンダーに追加</button></p>':'')+
   '</section>';
  const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
- el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section><div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>'+weeklyHtml+'<div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
  el('view').insertAdjacentHTML('beforeend',renderComparison(ledger,importedTotal,imported.length>0)+recordTools);
  el('recordPrevious').onclick=()=>{
   month=previousMonth(japanDate().slice(0,7));kind='actual';render();
@@ -341,6 +368,21 @@ function monthScreen(){
   state.recordReminder={day:+v.day,time:v.time};
   save('記録リマインダーの設定を保存しました。');
  };
+ el('weeklyReview').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target);
+  const w={...(state.weekly||{})};
+  w[weekStart]={spent:v.spent===''?'':+v.spent,note:(v.note||'').trim(),checked:japanDate()};
+  state.weekly=w;
+  save('今週の振り返りを保存しました。');
+ };
+ el('weeklyReminder').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target);
+  state.weeklyReminder={dow:+v.dow,time:v.time};
+  save('毎週の振り返り曜日を保存しました。');
+ };
+ if(wr)el('weeklyCalendar').onclick=()=>weeklyCalendar(wr);
  if(recordReminder)el('recordCalendar').onclick=()=>calendar(recordReminder,true);
  if(kind==='actual'){
   el('ledger').insertAdjacentHTML('afterbegin','<div class="muse-tools"><button type="button" id="museCopy">Muse用の振り分け指示をコピー</button><label id="museFallback" hidden>コピー用の指示<textarea id="museText" rows="8" readonly></textarea></label></div>');
@@ -386,6 +428,26 @@ function calendar(r,record=false){
  const link=document.createElement('a');link.href=url;link.download=record?'mirai-monthly-record.ics':'mirai-savings.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  el('message').textContent='通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
 }
+function weeklyCalendar(r){
+ const days=['MO','TU','WE','TH','FR','SA','SU'];
+ const [y,m,d]=japanDate().split('-').map(Number);
+ const today=new Date(Date.UTC(y,m-1,d));
+ const target=(r.dow+1)%7;
+ let delta=(target-today.getUTCDay()+7)%7;
+ const [hh,mm]=r.time.split(':').map(Number);
+ if(delta===0){
+  const now=new Date(),jst=new Date(now.getTime()+9*3600*1000);
+  if(hh*60+mm<=jst.getUTCHours()*60+jst.getUTCMinutes())delta=7;
+ }
+ const start=new Date(Date.UTC(y,m-1,d+delta));
+ const pad=n=>String(n).padStart(2,'0');
+ const dt=String(start.getUTCFullYear())+pad(start.getUTCMonth()+1)+pad(start.getUTCDate())+'T'+r.time.replace(':','')+'00';
+ const stamp=new Date().toISOString().replace(/[-:]|\.\d{3}/g,'');
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mirai//Weekly//JA','BEGIN:VTIMEZONE','TZID:Asia/Tokyo','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','END:STANDARD','END:VTIMEZONE','BEGIN:VEVENT','UID:mirai-weekly-'+Date.now()+'@local','DTSTAMP:'+stamp,'DTSTART;TZID=Asia/Tokyo:'+dt,'DURATION:PT5M','RRULE:FREQ=WEEKLY;BYDAY='+days[r.dow],'SUMMARY:みらい｜今週の振り返り','BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:今週使った金額をみらいで確認','END:VALARM','END:VEVENT','END:VCALENDAR',''];
+ const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download='mirai-weekly-review.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ el('message').textContent='毎週の通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
+}
 function goalsScreen(){
  el('view').innerHTML='<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
  el('goal').onsubmit=e=>{e.preventDefault();const g=values(e.target);if(!g.name.trim())return;state.goals.push({...g,target:+g.target,saved:0});save('目標を追加しました。')};
@@ -407,7 +469,7 @@ el('signout').onclick=async ()=>{
  if(busy)return;
  try{await request('/auth/v1/logout',{method:'POST'})}catch{}
  session=null;try{localStorage.removeItem('mirai-session')}catch{}
- family=null;state={ledger:{},goals:[],assets:{},reminder:null};
+ family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null};
  el('signout').hidden=true;el('message').textContent='';signIn();
 };
 async function restoreSession(){
