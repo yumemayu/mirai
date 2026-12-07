@@ -68,7 +68,7 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env ul li { padding: 2px 0; }
 .env-entry-del { min-height: 0; padding: 2px 8px; box-shadow: none; }
 .env-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-.env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: var(--env-bg,#fff); color: var(--env-ink,#173d32); border: 1px solid transparent; }
+.env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: var(--env-bg,#fff); color: var(--env-ink,#173d32); border: 1px solid transparent; flex: 1 1 0; min-width: 0; }
 .env-btn small { font-weight: 400; color: var(--env-ink,#49625d); opacity: .75; font-size: .8rem; }
 .env-btn[aria-pressed=true] { background: var(--env-active); color: #fff; }
 .env-btn[aria-pressed=true] small { color: #fff; opacity: 1; }
@@ -149,8 +149,8 @@ const field=(name,label,type,value='',attrs='')=>'<label>'+label+'<input name="'
 const number=(name,label,value='',attrs='min="0" max="1000000000000"')=>field(name,label,'number',value,attrs);
 const values=form=>Object.fromEntries(new FormData(form));
 const cashFields=[['income','手取り収入'],['fixed','固定費'],['daily','変動費'],['plans','お出かけ・買い物'],['saving','貯金・投資への積立']];
-const DEFAULT_ENVELOPES=[{name:'おやつ',budget:''},{name:'フルーツ',budget:''},{name:'ビーズ（クラフト）',budget:''}];
-function envelopeList(){return Array.isArray(state.envelopes)?state.envelopes:DEFAULT_ENVELOPES;}
+const DEFAULT_ENVELOPES=[{name:'おやつ',budget:''},{name:'フルーツ',budget:''},{name:'ビーズ',budget:''}];
+function envelopeList(){return (Array.isArray(state.envelopes)?state.envelopes:DEFAULT_ENVELOPES).map(env=>env.name==='ビーズ（クラフト）'?{...env,name:'ビーズ'}:env);}
 function envEmoji(name){
  if(name.includes('おやつ'))return '🍪';
  if(name.includes('フルーツ'))return '🍎';
