@@ -54,6 +54,12 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .bar { height: 8px; border-radius: 999px; background: #e6efe9; overflow: hidden; }
 .bar > div { height: 100%; border-radius: 999px; background: #5da355; }
 .bar > div.over { background: #e57ba5; }
+.env { border-top: 1px solid var(--line); padding: 10px 0; }
+.env-head { display: flex; align-items: baseline; gap: 10px; }
+.env-head b { margin-right: auto; }
+.env-head .env-del { min-height: 0; padding: 4px 10px; box-shadow: none; }
+.env-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.env-inputs label { margin: 6px 0; }
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
 section {
@@ -122,7 +128,7 @@ main:has(#login) { max-width: 530px; }
 const el=id=>document.getElementById(id);
 const config=window.MIRAI_CONFIG;
 let session=null, family=null, revision=0, busy=false;
-let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[]};
+let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[],envelopes:null,envelopeSpent:{}};
 
 const japanDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',dateStyle:'short'}).format(new Date());
 const yen=n=>new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(n);
@@ -131,6 +137,8 @@ const field=(name,label,type,value='',attrs='')=>'<label>'+label+'<input name="'
 const number=(name,label,value='',attrs='min="0" max="1000000000000"')=>field(name,label,'number',value,attrs);
 const values=form=>Object.fromEntries(new FormData(form));
 const cashFields=[['income','手取り収入'],['fixed','固定費'],['daily','変動費'],['plans','お出かけ・買い物'],['saving','貯金・投資への積立']];
+const DEFAULT_ENVELOPES=[{name:'おやつ',budget:''},{name:'フルーツ',budget:''},{name:'ビーズ（クラフト）',budget:''}];
+function envelopeList(){return Array.isArray(state.envelopes)?state.envelopes:DEFAULT_ENVELOPES;}
 const assetFields=[['cash','預金'],['invest','投資の評価額'],['crypto','暗号資産の円換算額']];
 const sum=(record,fields,sign=()=>1)=>fields.reduce((total,[id])=>total+sign(id)*Number(record[id]||0),0);
 let tab='month',month=japanDate().slice(0,7),kind='plan';
@@ -340,12 +348,15 @@ function renderComparison(ledger, importedTotal, hasImports, spentImported){
 }
 
 function musePrompt(targetMonth){
- return [
+ const lines=[
   targetMonth+'の家計実績を「みらい」に入力するため、渡したカード明細を集計してください。',
   'カードの引き落とし日ではなく、各明細の利用日で対象月を判定してください。口座からのカード引き落としや口座間振替は支出に含めないでください。同じ取引を複数資料から重複計上せず、返金は分類できる場合に支出から差し引いてください。',
   '振り分けは「固定費（家賃・学費・毎月の契約料）」「変動費（食費・日用品など）」「お出かけ・買い物（旅行や大きな買い物）」です。判断できない明細は「要確認」とし、確定合計から外してください。現金払いは別に渡した記録がある場合だけ足してください。',
   '結果は円単位で、固定費・変動費・お出かけ／買い物の合計を入力しやすい順に示してください。その後、要確認があれば利用日・店名・金額・分類候補を一覧にしてください。手取り収入や積立額はカード明細から推測しないでください。'
- ].join('\n\n');
+ ];
+ const envNames=envelopeList().map(e=>e.name).filter(Boolean);
+ if(envNames.length)lines.push('変動費のうち、次に挙げるものの合計が分かれば、それぞれ分けて示してください：'+envNames.join('、')+'。');
+ return lines.join('\n\n');
 }
 
 function mondayOf(dateStr){
@@ -371,6 +382,11 @@ function monthScreen(){
  const [year,current,day]=japanDate().split('-').map(Number);
  const due=r&&day>=Math.min(r.day,new Date(year,current,0).getDate());
  const imported=state.kondoExpenses?.[month]||[];
+ const envelopes=envelopeList();
+ const envSpent=(state.envelopeSpent||{})[month]||{};
+ const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。つい買いすぎるものの「あと」を、ここで見ます。</p><form id="envelopes">'+envelopes.map((env,i)=>{
+  return '<div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft'+i+'"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget'+i+'" value="'+(env.budget??'')+'" min="0" max="100000000"></label><label>今月使った<input type="number" name="envSpent'+i+'" value="'+(envSpent[env.name]??'')+'" min="0" max="100000000"></label></div><div class="bar"><div id="envBar'+i+'"></div></div></div>';
+ }).join('')+'<button type="submit">予算と今月の分を保存</button></form><form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form></section>';
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
@@ -396,7 +412,7 @@ function monthScreen(){
  const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
  el('view').innerHTML=budgetedBannerHtml()+'<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>'+weeklyHtml+'<div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
  wireBudgetedBanner();
- el('view').insertAdjacentHTML('beforeend',renderComparison(ledger,importedTotal,imported.length>0,spentImported)+recordTools);
+ el('view').insertAdjacentHTML('beforeend',envelopesHtml+renderComparison(ledger,importedTotal,imported.length>0,spentImported)+recordTools);
  el('recordPrevious').onclick=()=>{
   month=previousMonth(japanDate().slice(0,7));kind='actual';render();
   el('ledger').scrollIntoView({block:'start'});
@@ -433,6 +449,53 @@ function monthScreen(){
  };
  el('weeklyReview').elements.spent.addEventListener('input',updateWeeklyLeft);
  updateWeeklyLeft();
+ const updateEnvelopes=()=>{
+  envelopes.forEach((env,i)=>{
+   const form=el('envelopes');
+   const budget=form.elements['envBudget'+i].value;
+   const spent=form.elements['envSpent'+i].value;
+   const left=el('envLeft'+i),bar=el('envBar'+i);
+   if(budget===''){left.textContent='予算を入れてください';left.style.color='';bar.style.width='0%';bar.className='';return}
+   const b=+budget,s=spent==='' ? 0 : +spent;
+   const remain=b-s;
+   left.textContent=remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
+   left.style.color=remain>=0?'':'#c0392b';
+   bar.style.width=Math.min(100,Math.round(s/b*100))+'%';
+   bar.className=remain>=0?'':'over';
+  });
+ };
+ el('envelopes').addEventListener('input',updateEnvelopes);
+ updateEnvelopes();
+ el('envelopes').onsubmit=e=>{
+  e.preventDefault();
+  const form=e.currentTarget;
+  state.envelopes=envelopes.map((env,i)=>({name:env.name,budget:form.elements['envBudget'+i].value===''?'':+form.elements['envBudget'+i].value}));
+  const spentMap={};
+  envelopes.forEach((env,i)=>{
+   const v=form.elements['envSpent'+i].value;
+   if(v!=='')spentMap[env.name]=+v;
+  });
+  state.envelopeSpent={...(state.envelopeSpent||{}),[month]:spentMap};
+  save('よく買うものの予算を保存しました。');
+ };
+ el('addEnvelope').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target),name=(v.newName||'').trim();
+  if(!name){e.target.elements.newName.focus();return}
+  const list=envelopeList();
+  if(list.some(env=>env.name===name)){el('message').textContent='その名前はすでに入っています。';return}
+  state.envelopes=[...list,{name,budget:v.newBudget===''?'':+v.newBudget}];
+  save('「'+name+'」を追加しました。');
+ };
+ document.querySelectorAll('.env-del').forEach(btn=>btn.onclick=()=>{
+  const list=envelopeList();
+  const removed=list[+btn.dataset.idx];
+  state.envelopes=list.filter((_,i)=>i!==+btn.dataset.idx);
+  const spentMap={...((state.envelopeSpent||{})[month]||{})};
+  delete spentMap[removed.name];
+  state.envelopeSpent={...(state.envelopeSpent||{}),[month]:spentMap};
+  save('「'+removed.name+'」を削除しました。');
+ });
  if(wr)el('weeklyCalendar').onclick=()=>weeklyCalendar(wr);
  if(recordReminder)el('recordCalendar').onclick=()=>calendar(recordReminder,true);
  if(kind==='actual'){
@@ -557,7 +620,7 @@ el('signout').onclick=async ()=>{
  if(busy)return;
  try{await request('/auth/v1/logout',{method:'POST'})}catch{}
  session=null;try{localStorage.removeItem('mirai-session')}catch{}
- family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[]};
+ family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[],envelopes:null,envelopeSpent:{}};
  el('signout').hidden=true;el('message').textContent='';signIn();
 };
 async function restoreSession(){
