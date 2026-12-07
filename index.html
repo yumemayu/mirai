@@ -35,18 +35,25 @@ h2 { margin: 0 0 14px; font-size: 1.25rem; }
 nav { display: flex; gap: 4px; flex-wrap: wrap; width: fit-content; border: 1px solid var(--line); padding: 4px; border-radius: 14px; background: #ffffffba; }
 button, input, select { font: inherit; }
 button {
-  padding: 9px 15px;
+  padding: 9px 18px;
   min-height: 42px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 999px;
   background: #e7f1eb;
   color: #173d32;
   cursor: pointer;
+  font-weight: 650;
+  box-shadow: 0 2px 8px #254d4214;
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
 }
-nav button { background: transparent; }
-button:hover:not(:disabled) { filter: brightness(.94); }
+nav button { background: transparent; box-shadow: none; }
+button:hover:not(:disabled) { filter: brightness(.97); transform: translateY(-1px); }
 button:disabled { opacity: .55; cursor: default; }
-button[aria-pressed=true], button[type=submit] { background: var(--active); color: white; }
+button[aria-pressed=true], button[type=submit] { background: linear-gradient(120deg,#f2a0c0,#e57ba5); color: white; box-shadow: 0 4px 14px #e57ba555; }
+input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
+.bar { height: 8px; border-radius: 999px; background: #e6efe9; overflow: hidden; }
+.bar > div { height: 100%; border-radius: 999px; background: #5da355; }
+.bar > div.over { background: #e57ba5; }
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
 section {
@@ -181,6 +188,7 @@ function readDraft(hash){
  const amount=Number(p.get('amount')),date=p.get('date')?.slice(0,7);
  return {name,id,link:webLink(p.get('url')),amount:Number.isSafeInteger(amount)&&amount>0&&amount<=1e12?amount:'',date:/^\d{4}-(0[1-9]|1[0-2])$/.test(date)?date:''};
 }
+let lastBudgeted=null;
 let draft=readDraft(location.hash);
 if(!draft){
  try{draft=JSON.parse(sessionStorage.getItem('mirai-kondo-draft')||'null')}catch{}
@@ -228,6 +236,7 @@ function renderDraft(){
   else state={...state,kondoExpenses:{...state.kondoExpenses,[v.month]:[...existing,{name,amount:v.amount===''?'':+v.amount,source}]}};
   const result=await save(isGoal?'貯金目標に追加しました。':'予定支出に追加しました。');
   if(result==='saved'){
+   lastBudgeted={id:source.id,title:name};
    forgetDraft();tab=isGoal?'goals':'month';month=v.month;render();
   }else{
    if(result==='error')state=previous;
@@ -278,23 +287,52 @@ function plannedBreakdown(plan,importedTotal,hasImports){
 const recordPrevious=new URLSearchParams(location.search).get('record')==='previous';
 if(recordPrevious){month=previousMonth(japanDate().slice(0,7));kind='actual'}
 
-function renderComparison(ledger, importedTotal, hasImports){
+function goalTree(progress){
+ const size=Math.max(0,Math.min(1,progress));
+ const stage=progress<=0?['たね','これから育てていこう']:progress<0.25?['めばえ','芽が出たよ']:progress<0.5?['わかぎ','少しずつ育ってきたよ']:progress<0.75?['木','りっぱな木になってきたよ']:progress<1?['花ざかり','花が咲いたよ。もう少し！']:['みのり','実がなったよ。目標達成！'];
+ const trunkH=Math.round(12+size*48),trunkY=150-trunkH,canopyY=trunkY-20;
+ const canopyR=size<=0?5:Math.round(9+size*26);
+ const green=progress<0.25?'#a8d5a2':progress<0.5?'#7cbb72':progress<0.75?'#5da355':'#3f7a3d';
+ return '<svg viewBox="0 0 190 160" style="width:100%;max-width:220px;height:auto;display:block;margin:auto;" role="img" aria-label="目標の木"><ellipse cx="95" cy="152" rx="72" ry="7" fill="#8fae8b" opacity="0.45"/><rect x="90" y="'+trunkY+'" width="10" height="'+trunkH+'" rx="3" fill="#8a5a3b"/><circle cx="95" cy="'+canopyY+'" r="'+canopyR+'" fill="'+green+'"/><circle cx="72" cy="'+(canopyY+14)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/><circle cx="118" cy="'+(canopyY+14)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/>'+(progress>=0.75?'<g fill="#f6a8c0"><circle cx="86" cy="'+(canopyY-9)+'" r="3.5"/><circle cx="108" cy="'+(canopyY-14)+'" r="3.5"/><circle cx="97" cy="'+(canopyY-20)+'" r="3.5"/></g>':'')+(progress>=1?'<g fill="#e2574c"><circle cx="90" cy="'+(canopyY-3)+'" r="4"/><circle cx="106" cy="'+(canopyY+3)+'" r="4"/></g><g><rect x="138" y="128" width="34" height="22" fill="#f2b8a0"/><polygon points="135,128 155,112 175,128" fill="#d96a6a"/><rect x="150" y="138" width="10" height="12" fill="#8a5a3b"/></g>':'')+'</svg><p style="text-align:center"><b>'+stage[0]+'</b> · '+stage[1]+'</p>';
+}
+function futureTreeHtml(growth,years,futureTotal){
+ const size=Math.max(0,Math.min(1,growth/0.25));
+ const stage=growth<=0?['たね','このままでは木は育ちません']:growth<0.10?['木','りっぱな木になってきたよ']:growth<0.25?['花ざかり','花が咲いたよ']:['みのり','実がなったよ'];
+ const trunkH=Math.round(15+size*75),trunkY=175-trunkH,canopyY=trunkY-28;
+ const canopyR=size<=0?6:Math.round(12+size*35);
+ const green=growth<0.02?'#a8d5a2':growth<0.10?'#7cbb72':growth<0.25?'#5da355':'#3f7a3d';
+ return '<p style="text-align:center;margin-top:12px"><b>'+years+'年後の木 · '+stage[0]+'</b> · '+stage[1]+'</p><svg viewBox="0 0 220 190" style="width:100%;max-width:280px;height:auto;display:block;margin:auto;opacity:.8" role="img" aria-label="将来の木"><ellipse cx="110" cy="176" rx="92" ry="9" fill="#8fae8b" opacity="0.45"/><rect x="104" y="'+trunkY+'" width="12" height="'+trunkH+'" rx="3" fill="#8a5a3b"/><circle cx="110" cy="'+canopyY+'" r="'+canopyR+'" fill="'+green+'"/><circle cx="82" cy="'+(canopyY+18)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/><circle cx="138" cy="'+(canopyY+18)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/>'+(growth>=0.10?'<g fill="#f6a8c0"><circle cx="92" cy="'+(canopyY-12)+'" r="4"/><circle cx="128" cy="'+(canopyY-18)+'" r="4"/><circle cx="110" cy="'+(canopyY-26)+'" r="4"/></g>':'')+(growth>=0.25?'<g fill="#e2574c"><circle cx="100" cy="'+(canopyY-4)+'" r="4.5"/><circle cx="122" cy="'+(canopyY+4)+'" r="4.5"/></g>':'')+'</svg><p style="text-align:center">今の資産にこの積立を続けると、'+years+'年後は '+yen(futureTotal)+' くらい。試算です。</p>';
+}
+function budgetedBannerHtml(){
+ return lastBudgeted?'<section><p>「'+escapeText(lastBudgeted.title)+'」の予算を立てました。 <a href="https://yumemayu.github.io/kondo/#budgeted='+encodeURIComponent(lastBudgeted.id)+'" target="_blank" rel="noopener">こんどで「予算立て済み」にする</a> <button type="button" id="dismissBudgeted">閉じる</button></p></section>':'';
+}
+function wireBudgetedBanner(){
+ if(el('dismissBudgeted'))el('dismissBudgeted').onclick=()=>{lastBudgeted=null;render()};
+}
+function renderComparison(ledger, importedTotal, hasImports, spentImported){
  const categories=[
-  ['手取り収入',['income']],
-  ['生活費',['fixed','daily']],
-  ['お出かけ・買い物',['plans']],
-  ['貯金・投資への積立',['saving']],
+  ['手取り収入',['income'],false],
+  ['生活費',['fixed','daily'],true],
+  ['お出かけ・買い物',['plans'],true],
+  ['貯金・投資への積立',['saving'],false],
  ];
  const total=(entry,keys)=>keys.some(key=>entry?.[key]!=null&&entry[key]!=='')
   ?keys.reduce((amount,key)=>amount+Number(entry[key]||0),0):null;
  const show=amount=>amount===null?'—':yen(amount);
- const rows=categories.map(([label,keys])=>{
+ const bar=(planned,actual,expense)=>{
+  if(planned===null||actual===null||planned<=0)return '';
+  const pct=Math.min(100,Math.round(actual/planned*100));
+  const good=expense?actual<=planned:actual>=planned;
+  return '<tr><td colspan="4"><div class="bar"><div class="'+(good?'':'over')+'" style="width:'+pct+'%"></div></div></td></tr>';
+ };
+ const rows=categories.map(([label,keys,expense])=>{
   let planned=total(ledger.plan,keys);
-  const actual=total(ledger.actual,keys);
+  let actual=total(ledger.actual,keys);
   if(keys[0]==='plans'&&hasImports)planned=(planned??0)+importedTotal;
+  if(keys[0]==='plans'&&spentImported>0)actual=(actual??0)+spentImported;
   const delta=planned===null||actual===null?null:actual-planned;
   return '<tr><th scope="row">'+label+'</th><td>'+show(planned)+'</td><td>'+show(actual)+'</td><td>'+
-   (delta!==null&&delta>0?'+':'')+show(delta)+'</td></tr>';
+   (delta!==null&&delta>0?'+':'')+show(delta)+'</td></tr>'+bar(planned,actual,expense);
  }).join('');
  return '<section><h2>予算と実績</h2><div class="comparison-scroll"><table class="comparison"><thead><tr>'+
   '<th scope="col">項目</th><th scope="col">予定</th><th scope="col">実績</th><th scope="col">実績 − 予定</th>'+
@@ -334,7 +372,8 @@ function monthScreen(){
  const due=r&&day>=Math.min(r.day,new Date(year,current,0).getDate());
  const imported=state.kondoExpenses?.[month]||[];
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
- const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)):'—';
+ const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
+ const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
  const breakdown=plannedBreakdown(ledger.plan,importedTotal,imported.length>0);
  const prior=state.ledger[previousMonth(month)]?.plan?.fixed;
  const canCopy=prior!=null&&prior!=='';
@@ -355,8 +394,9 @@ function monthScreen(){
   (recordReminder?'<p><button id="recordCalendar" type="button">記録リマインダーをカレンダーに追加</button></p>':'')+
   '</section>';
  const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
- el('view').innerHTML='<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>'+weeklyHtml+'<div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
- el('view').insertAdjacentHTML('beforeend',renderComparison(ledger,importedTotal,imported.length>0)+recordTools);
+ el('view').innerHTML=budgetedBannerHtml()+'<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>'+weeklyHtml+'<div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ wireBudgetedBanner();
+ el('view').insertAdjacentHTML('beforeend',renderComparison(ledger,importedTotal,imported.length>0,spentImported)+recordTools);
  el('recordPrevious').onclick=()=>{
   month=previousMonth(japanDate().slice(0,7));kind='actual';render();
   el('ledger').scrollIntoView({block:'start'});
@@ -410,8 +450,13 @@ function monthScreen(){
  }
  if(imported.length){
   const detail=document.createElement('section');
-  detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。</p><ul>'+imported.map(item=>'<li>'+escapeText(item.name)+' · '+(item.amount?yen(item.amount):'金額未定')+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
+  detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。「使った」にチェックすると実績のお出かけ・買い物に入ります（実績欄には二重に入れないでください）。</p><ul>'+imported.map((item,i)=>'<li><label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" class="kondo-spent" data-idx="'+i+'"'+(item.spent?' checked':'')+'>使った</label> '+escapeText(item.name)+' · '+(item.amount?yen(item.amount):'金額未定')+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
   el('view').append(detail);
+  detail.querySelectorAll('.kondo-spent').forEach(cb=>cb.onchange=()=>{
+   const list=state.kondoExpenses[month];
+   list[+cb.dataset.idx].spent=cb.checked;
+   save(cb.checked?'使った分を実績に入れました。':'実績から外しました。');
+  });
  }
  el('view').querySelector('[name=month]').onchange=e=>{if(e.target.value){month=e.target.value;render()}};
  el('kind').value=kind;el('kind').onchange=e=>{kind=e.target.value;render()};
@@ -460,7 +505,8 @@ function weeklyCalendar(r){
  el('message').textContent='毎週の通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
 }
 function goalsScreen(){
- el('view').innerHTML='<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
+ el('view').innerHTML=budgetedBannerHtml()+'<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +goalTree(g.target>0?Math.min(1,g.saved/g.target):0)+'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
+ wireBudgetedBanner();
  el('goal').onsubmit=e=>{e.preventDefault();const g=values(e.target);if(!g.name.trim())return;state.goals.push({...g,target:+g.target,saved:0});save('目標を追加しました。')};
  document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();state.goals[form.dataset.goal].saved=+values(form).saved;save('積立額を更新しました。')});
 }
@@ -481,7 +527,7 @@ function assetsScreen(){
  const treeSection=history.length
   ?'<section><h2>資産の木</h2><svg viewBox="0 0 220 190" style="width:100%;max-width:340px;height:auto;display:block;margin:auto;" role="img" aria-label="資産の木"><ellipse cx="110" cy="176" rx="92" ry="9" fill="#8fae8b" opacity="0.45"/><rect x="104" y="'+trunkY+'" width="12" height="'+trunkH+'" rx="3" fill="#8a5a3b"/><circle cx="110" cy="'+canopyY+'" r="'+canopyR+'" fill="'+green+'"/><circle cx="82" cy="'+(canopyY+18)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/><circle cx="138" cy="'+(canopyY+18)+'" r="'+Math.round(canopyR*0.7)+'" fill="'+green+'"/>'+(growth>=0.10?'<g fill="#f6a8c0"><circle cx="92" cy="'+(canopyY-12)+'" r="4"/><circle cx="128" cy="'+(canopyY-18)+'" r="4"/><circle cx="110" cy="'+(canopyY-26)+'" r="4"/><circle cx="74" cy="'+(canopyY+8)+'" r="4"/><circle cx="146" cy="'+(canopyY+8)+'" r="4"/></g>':'')+(growth>=0.25?'<g fill="#e2574c"><circle cx="100" cy="'+(canopyY-4)+'" r="4.5"/><circle cx="122" cy="'+(canopyY+4)+'" r="4.5"/><circle cx="88" cy="'+(canopyY+22)+'" r="4.5"/><circle cx="134" cy="'+(canopyY+26)+'" r="4.5"/></g>':'')+'</svg><p style="text-align:center"><b>'+stage[0]+'</b> · '+stage[1]+'</p><p style="text-align:center">総資産 <b>'+yen(total)+'</b>（はじめ '+yen(first.total)+' から '+(growth>=0?'+':'')+Math.round(growth*100)+'％）</p><p style="text-align:center">'+(prev?('前月比 '+(total-prev.total>=0?'+':'−')+yen(Math.abs(total-prev.total))):'はじめの記録です')+(monthSaving>0?' · 今月の積立予定 '+yen(monthSaving):'')+'</p><div style="display:flex;height:12px;border-radius:6px;overflow:hidden;margin:12px 0 6px;border:1px solid var(--hatch-widget-border);">'+assetFields.map(([id],i)=>'<div style="width:'+(total>0?Number(current[id]||0)/total*100:0)+'%;background:'+barColors[i]+'"></div>').join('')+'</div><p style="text-align:center;color:var(--hatch-widget-muted);font-size:.85rem">預金 '+yen(Number(current.cash||0))+' · 投資 '+yen(Number(current.invest||0))+' · 暗号資産 '+yen(Number(current.crypto||0))+'</p>'+(history.length>1?'<p>記録</p><ul>'+history.slice(-12).map(h=>'<li>'+h.month+' · '+yen(h.total)+'</li>').join('')+'</ul>':'')+'</section>'
   :'<section><h2>資産の木</h2><p>残高を保存すると、ここに木が生えます。毎月保存するたびに、木が育っていきます。</p></section>';
- el('view').innerHTML=treeSection+'<div class="grid"><section><h2>家族の資産</h2><p>合計 <b>'+yen(total)+'</b></p><form id="asset">'+assetFields.map(([id,label])=>number(id,label,state.assets[id]??'')).join('')+'<button type="submit">残高を保存</button></form></section><section><h2>積立シミュレーション</h2><form id="sim">'+number('monthly','毎月の積立額',20000)+number('years','期間（年）',10,'required min="1" max="50"')+number('rate','仮定する年率（%）',0,'required min="-99" max="100" step="0.1"')+'<button type="submit">試算する</button><output id="result"></output><small>月末積立。税金・手数料を含まない試算です。</small></form></section></div>';
+ el('view').innerHTML=treeSection+'<div class="grid"><section><h2>家族の資産</h2><p>合計 <b>'+yen(total)+'</b></p><form id="asset">'+assetFields.map(([id,label])=>number(id,label,state.assets[id]??'')).join('')+'<button type="submit">残高を保存</button></form></section><section><h2>積立シミュレーション</h2><form id="sim">'+number('monthly','毎月の積立額',20000)+number('years','期間（年）',10,'required min="1" max="50"')+number('rate','仮定する年率（%）',0,'required min="-99" max="100" step="0.1"')+'<button type="submit">試算する</button><output id="result"></output><div id="futureTree"></div><small>月末積立。税金・手数料を含まない試算です。</small></form></section></div>';
  el('asset').onsubmit=e=>{
   e.preventDefault();
   const v=values(e.target);
@@ -491,7 +537,14 @@ function assetsScreen(){
   state.assetHistory=[...(state.assetHistory||[]).filter(x=>x.month!==snap.month),snap].sort((a,b)=>a.month<b.month?-1:1).slice(-24);
   save('残高を保存しました。');
  };
- el('sim').onsubmit=e=>{e.preventDefault();const v=values(e.target),n=v.years*12,r=Math.expm1(Math.log1p(v.rate/100)/12);el('result').textContent='試算 '+yen(r?v.monthly*Math.expm1(n*Math.log1p(r))/r:v.monthly*n)+' ／ 積立元本 '+yen(v.monthly*n)};
+ el('sim').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target),n=v.years*12,r=Math.expm1(Math.log1p(v.rate/100)/12);
+  const projected=r?v.monthly*Math.expm1(n*Math.log1p(r))/r:v.monthly*n;
+  el('result').textContent='試算 '+yen(projected)+' ／ 積立元本 '+yen(v.monthly*n);
+  const growth=total>0?projected/total:(projected>0?1:0);
+  el('futureTree').innerHTML=futureTreeHtml(growth,v.years,total+projected);
+ };
 }
 function render(){
  renderDraft();
