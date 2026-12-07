@@ -347,7 +347,7 @@ function monthScreen(){
  const weeklyPace=weeklyBase>0?Math.round(weeklyBase/(daysInMonth/7)):null;
  const weekDots=mondaysOfMonth(month).map(k=>weekly[k]?.checked?'●':'○').join('');
  const wr=state.weeklyReminder;
- const weeklyHtml='<section><h2>今週の振り返り</h2><p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p><form id="weeklyReview">'+number('spent','今週使った金額（円）',weekEntry.spent??'')+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'')+'</section>';
+ const weeklyHtml='<section><h2>今週の振り返り</h2><p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p><form id="weeklyReview">'+number('spent','今週使った金額（円）',weekEntry.spent??'')+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'')+'</section>';
  const recordTools='<section><h2>月次の記録</h2><button id="recordPrevious" type="button">先月の実績を記録</button>'+
   '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??5,'min="1" max="31" required')+
   field('time','通知時刻（日本時間）','time',recordReminder?.time??'20:00','required')+
@@ -382,6 +382,17 @@ function monthScreen(){
   state.weeklyReminder={dow:+v.dow,time:v.time};
   save('毎週の振り返り曜日を保存しました。');
  };
+ const updateWeeklyLeft=()=>{
+  const field=el('weeklyReview').elements.spent;
+  const spent=field.value===''?'':+field.value;
+  const left=el('weeklyLeft');
+  if(weeklyPace===null){left.textContent='月予算を入れると、今週あといくらか表示されます。';left.style.color='';return}
+  const amount=weeklyPace-(spent==='' ? 0 : spent);
+  if(amount>=0){left.textContent='今週あと '+yen(amount);left.style.color='';}
+  else{left.textContent='今週は目安を '+yen(-amount)+' オーバーしています';left.style.color='#c0392b';}
+ };
+ el('weeklyReview').elements.spent.addEventListener('input',updateWeeklyLeft);
+ updateWeeklyLeft();
  if(wr)el('weeklyCalendar').onclick=()=>weeklyCalendar(wr);
  if(recordReminder)el('recordCalendar').onclick=()=>calendar(recordReminder,true);
  if(kind==='actual'){
