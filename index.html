@@ -139,7 +139,7 @@ function signIn(){
  renderDraft();
  document.querySelector('nav').hidden=true;
  el('heading').textContent='家族スペース';
- el('view').innerHTML='<section><h2>招待された方のログイン</h2><p>登録済みのメールアドレスとパスワードでログインしてください。</p><form id="login">'+field('email','メールアドレス','email','','required autocomplete="username"')+field('password','パスワード','password','','required autocomplete="current-password"')+'<button type="submit">ログイン</button></form></section>';
+ el('view').innerHTML='<section><h2>招待された方のログイン</h2>'+(draft?'<p>こんどから「'+escapeText(draft.name)+'」の予算の下書きが届いています。ログインすると、この画面で保存できます。</p>':'')+'<p>登録済みのメールアドレスとパスワードでログインしてください。</p><form id="login">'+field('email','メールアドレス','email','','required autocomplete="username"')+field('password','パスワード','password','','required autocomplete="current-password"')+'<button type="submit">ログイン</button></form></section>';
  const form=el('login');
  const button=form.querySelector('button');
  if(!config?.url||!config?.key){
@@ -154,6 +154,7 @@ function signIn(){
   try{
    const {email,password}=values(form);
    session=await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:email.trim(),password})});
+   try{localStorage.setItem('mirai-session',JSON.stringify(session))}catch{}
    const [row]=await request('/rest/v1/mirai_state?select=family_id,payload,revision');
    if(!row)throw new Error('Membership missing');
    family=row.family_id;state=row.payload;revision=row.revision;
@@ -180,7 +181,17 @@ function readDraft(hash){
  return {name,id,link:webLink(p.get('url')),amount:Number.isSafeInteger(amount)&&amount>0&&amount<=1e12?amount:'',date:/^\d{4}-(0[1-9]|1[0-2])$/.test(date)?date:''};
 }
 let draft=readDraft(location.hash);
-if(draft)history.replaceState(null,'',location.pathname+location.search);
+if(!draft){
+ try{draft=JSON.parse(sessionStorage.getItem('mirai-kondo-draft')||'null')}catch{}
+}
+if(draft){
+ try{sessionStorage.setItem('mirai-kondo-draft',JSON.stringify(draft))}catch{}
+}
+if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+function forgetDraft(){
+ draft=null;
+ try{sessionStorage.removeItem('mirai-kondo-draft')}catch{}
+}
 function sourceLink(source){
  const link=webLink(source?.link);
  return link?'<a href="'+escapeText(link)+'" target="_blank" rel="noopener noreferrer">元のリンク</a>':'';
@@ -191,10 +202,11 @@ function renderDraft(){
  if(panel.hidden){panel.replaceChildren();return}
  panel.innerHTML='<section><h2>こんどから届いた下書き</h2><form id="importKondo">'+field('name','名前','text',draft.name,'required maxlength="80"')+
  '<label>保存先<select name="destination"><option value="expense">予定支出</option><option value="goal">貯金目標</option></select></label>'+
- number('amount','金額（円）',draft.amount,'required min="1" max="1000000000000"')+
+ number('amount','金額（円）',draft.amount,'min="0" max="1000000000000"')+
+ '<small>金額が決まっていなければ空欄のまま保存できます（貯金目標にする場合は金額が必要です）。</small>'+
  field('month','予定月・目標の期限','month',draft.date||month,'required')+
  '<button type="submit">下書きを保存</button> <button type="button" id="dismissDraft">閉じる</button></form><p>'+sourceLink(draft)+'</p></section>';
- el('dismissDraft').onclick=()=>{if(!busy){draft=null;renderDraft()}};
+ el('dismissDraft').onclick=()=>{if(!busy){forgetDraft();renderDraft()}};
  el('importKondo').onsubmit=async e=>{
   e.preventDefault();
   if(busy)return;
@@ -206,12 +218,16 @@ function renderDraft(){
   if((isGoal?state.goals:existing).some(item=>item.source?.id===source.id)){
    el('message').textContent='このカードは選んだ保存先に登録済みです。';return;
   }
+  if(isGoal&&!(+v.amount>0)){
+   el('message').textContent='貯金目標には目標金額を入力してください。';
+   form.elements.amount.focus();return;
+  }
   const previous=state;
   if(isGoal)state={...state,goals:[...state.goals,{name,target:+v.amount,deadline:v.month,saved:0,source}]};
-  else state={...state,kondoExpenses:{...state.kondoExpenses,[v.month]:[...existing,{name,amount:+v.amount,source}]}};
+  else state={...state,kondoExpenses:{...state.kondoExpenses,[v.month]:[...existing,{name,amount:v.amount===''?'':+v.amount,source}]}};
   const result=await save(isGoal?'貯金目標に追加しました。':'予定支出に追加しました。');
   if(result==='saved'){
-   draft=null;tab=isGoal?'goals':'month';month=v.month;render();
+   forgetDraft();tab=isGoal?'goals':'month';month=v.month;render();
   }else{
    if(result==='error')state=previous;
    render();
@@ -299,7 +315,7 @@ function monthScreen(){
  const [year,current,day]=japanDate().split('-').map(Number);
  const due=r&&day>=Math.min(r.day,new Date(year,current,0).getDate());
  const imported=state.kondoExpenses?.[month]||[];
- const importedTotal=imported.reduce((total,item)=>total+item.amount,0);
+ const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)):'—';
  const breakdown=plannedBreakdown(ledger.plan,importedTotal,imported.length>0);
  const prior=state.ledger[previousMonth(month)]?.plan?.fixed;
@@ -341,7 +357,7 @@ function monthScreen(){
  }
  if(imported.length){
   const detail=document.createElement('section');
-  detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。</p><ul>'+imported.map(item=>'<li>'+escapeText(item.name)+' · '+yen(item.amount)+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
+  detail.innerHTML='<h2>こんどから追加した予定支出</h2><p>下記の金額は使えるお金の見込みに反映済みです。</p><ul>'+imported.map(item=>'<li>'+escapeText(item.name)+' · '+(item.amount?yen(item.amount):'金額未定')+' '+sourceLink(item.source)+'</li>').join('')+'</ul>';
   el('view').append(detail);
  }
  el('view').querySelector('[name=month]').onchange=e=>{if(e.target.value){month=e.target.value;render()}};
@@ -390,8 +406,32 @@ document.querySelector('nav').onclick=e=>{if(e.target.dataset.tab){tab=e.target.
 el('signout').onclick=async ()=>{
  if(busy)return;
  try{await request('/auth/v1/logout',{method:'POST'})}catch{}
- session=null;family=null;state={ledger:{},goals:[],assets:{},reminder:null};
+ session=null;try{localStorage.removeItem('mirai-session')}catch{}
+ family=null;state={ledger:{},goals:[],assets:{},reminder:null};
  el('signout').hidden=true;el('message').textContent='';signIn();
 };
-signIn();
+async function restoreSession(){
+ let stored=null;
+ try{stored=JSON.parse(localStorage.getItem('mirai-session')||'null')}catch{}
+ if(!stored?.access_token)return false;
+ session=stored;
+ const load=async ()=>{
+  const [row]=await request('/rest/v1/mirai_state?select=family_id,payload,revision');
+  if(!row)throw new Error('Membership missing');
+  family=row.family_id;state=row.payload;revision=row.revision;
+  document.querySelector('nav').hidden=false;
+  el('signout').hidden=false;render();
+ };
+ try{await load();return true}catch{}
+ if(stored.refresh_token){
+  try{
+   session=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:stored.refresh_token})});
+   try{localStorage.setItem('mirai-session',JSON.stringify(session))}catch{}
+   await load();return true;
+  }catch{}
+ }
+ session=null;try{localStorage.removeItem('mirai-session')}catch{};
+ return false;
+}
+restoreSession().then(ok=>{if(!ok)signIn()});
 </script></html>
