@@ -74,6 +74,10 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env-btn[aria-pressed=true] small { color: #fff; opacity: 1; }
 .env-btn .env-emoji { font-size: 1.35rem; line-height: 1.2; }
 .env-btn .env-name { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) {
+ .env-btn { flex: 1 1 28%; padding: 8px 4px; }
+ .env-btn small { white-space: nowrap; }
+}
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
 section {
