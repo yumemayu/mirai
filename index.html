@@ -79,6 +79,11 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env-btn[aria-pressed=true] .env-left.warn { color: #fff; }
 .env-bar { width: 100%; height: 8px; margin: 3px 0 2px; border-radius: 999px; background: #ffffffa6; overflow: hidden; }
 .env-bar > div { height: 100%; border-radius: 999px; background: var(--env-bar,#5da355); }
+.env-month-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: -4px 0 10px; }
+.env-month-nav .env-month-label { font-weight: 800; font-size: 1.05rem; min-width: 7.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.env-month-nav .env-month-label.past { color: #b45f06; }
+.env-month-nav button { min-width: 48px; min-height: 48px; padding: 9px 14px; font-size: 1rem; }
+.env-month-nav .env-month-now { font-size: .9rem; }
 @media (max-width: 560px) {
  .env-btn { flex: 1 1 28%; padding: 10px 4px; }
  .env-btn .env-left { font-size: 1rem; }
@@ -326,6 +331,14 @@ function previousMonth(monthKey){
  const [year,monthNumber]=monthKey.split('-').map(Number);
  return monthNumber===1?String(year-1).padStart(4,'0')+'-12':String(year).padStart(4,'0')+'-'+String(monthNumber-1).padStart(2,'0');
 }
+function nextMonth(monthKey){
+ const [year,monthNumber]=monthKey.split('-').map(Number);
+ return monthNumber===12?String(year+1).padStart(4,'0')+'-01':String(year).padStart(4,'0')+'-'+String(monthNumber+1).padStart(2,'0');
+}
+function monthLabel(monthKey){
+ const [year,monthNumber]=monthKey.split('-').map(Number);
+ return year+'年'+monthNumber+'月';
+}
 function plannedBreakdown(plan,importedTotal,hasImports){
  const total=(...keys)=>keys.some(key=>plan?.[key]!=''&&plan?.[key]!=null)
   ?keys.reduce((amount,key)=>amount+Number(plan[key]||0),0):null;
@@ -452,7 +465,10 @@ function monthScreen(){
   envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li>'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+' <button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button></form>';
  }
  const addForm=openAdd?'<form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form>':'';
- const envelopesHtml='<section><h2>よく買うものの予算</h2><p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span><span class="env-left">　</span><span class="env-bar"><div style="width:0%"></div></span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
+ const thisMonth=japanDate().slice(0,7);
+ const isThisMonth=month===thisMonth;
+ const envMonthNav='<div class="env-month-nav"><button type="button" id="envPrevMonth" aria-label="前月を見る">◀</button><span class="env-month-label'+(isThisMonth?'':' past')+'">'+monthLabel(month)+'分'+(isThisMonth?'':'（今月ではありません）')+'</span><button type="button" id="envNextMonth" aria-label="翌月を見る">▶</button>'+(isThisMonth?'':'<button type="button" class="env-month-now" id="envThisMonth">今月に戻る</button>')+'</div>';
+ const envelopesHtml='<section><h2>よく買うものの予算</h2>'+envMonthNav+'<p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span><span class="env-left">　</span><span class="env-bar"><div style="width:0%"></div></span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
@@ -541,6 +557,9 @@ function monthScreen(){
   openEnv=null;
   render();
  });
+ if(el('envPrevMonth'))el('envPrevMonth').onclick=()=>{month=previousMonth(month);render();};
+ if(el('envNextMonth'))el('envNextMonth').onclick=()=>{month=nextMonth(month);render();};
+ if(el('envThisMonth'))el('envThisMonth').onclick=()=>{month=japanDate().slice(0,7);render();};
  if(el('envelopes'))el('envelopes').onsubmit=e=>{
   e.preventDefault();
   const form=e.currentTarget;
