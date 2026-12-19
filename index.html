@@ -252,9 +252,19 @@ async function request(path, options={}){
 function signIn(){
  renderDraft();
  document.querySelector('nav').hidden=true;
- el('view').innerHTML='<section><h2>招待された方のログイン</h2>'+(draft?'<p>こんどから「'+escapeText(draft.name)+'」の予算の下書きが届いています。ログインすると、この画面で保存できます。</p>':'')+'<p>登録済みのメールアドレスとパスワードでログインしてください。</p><form id="login">'+field('email','メールアドレス','email','','required autocomplete="username"')+field('password','パスワード','password','','required autocomplete="current-password"')+'<button type="submit">ログイン</button></form></section>';
+ el('view').innerHTML='<section><h2>招待された方のログイン</h2>'+(draft?'<p>こんどから「'+escapeText(draft.name)+'」の予算の下書きが届いています。ログインすると、この画面で保存できます。</p>':'')+'<p>登録済みのメールアドレスとパスワードでログインしてください。</p><form id="login">'+field('email','メールアドレス','email','','required autocomplete="username"')+field('password','パスワード','password','','required autocomplete="current-password"')+'<button type="submit">ログイン</button></form><p><button type="button" id="forgot">パスワードを設定・再設定する</button></p><p>初めての方やパスワードを忘れた方は、上のメールアドレス欄に入力してからこのボタンを押してください。設定用リンクをメールで送ります。</p></section>';
  const form=el('login');
  const button=form.querySelector('button');
+ el('forgot').onclick=async ()=>{
+  const email=form.email.value.trim();
+  if(!email){el('message').textContent='メールアドレスを入力してから押してください。';return}
+  try{
+   await request('/auth/v1/recover',{method:'POST',body:JSON.stringify({email})});
+   el('message').textContent='パスワード設定用リンクをメールで送りました。届いたリンクを開いて設定してください（有効期限は60分です）。';
+  }catch{
+   el('message').textContent='メールを送れませんでした。送信回数の上限（1時間に2通）に達しているかもしれません。少し時間をおいて試してください。';
+  }
+ };
  if(!config?.url||!config?.key){
   button.disabled=true;
   el('message').textContent='家族スペースの接続設定が必要です。';
