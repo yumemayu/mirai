@@ -30,10 +30,12 @@ header {
 header b { margin-right: auto; font-size: 17px; letter-spacing: .08em; }
 #headMonth { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
 header a { color: #275749; font-size: .8rem; text-underline-offset: 4px; white-space: nowrap; }
-#signout { min-height: 34px; padding: 4px 12px; font-size: .85rem; white-space: nowrap; }
+#signout { min-height: 34px; padding: 4px 12px; margin-left: 16px; font-size: .85rem; white-space: nowrap; }
+header a { padding: 6px 2px; }
 main { max-width: 1056px; margin: auto; padding: 16px 16px 60px; }
 h2 { margin: 0 0 14px; font-size: 1.25rem; }
-nav { display: flex; gap: 6px; width: 100%; }
+nav { display: flex; gap: 6px; width: 100%; position: sticky; top: 0; z-index: 20; padding: 8px 0; background: #f0f5f1f2; backdrop-filter: blur(6px); }
+details.fold, section { scroll-margin-top: 76px; }
 nav button { flex: 1 1 0; min-height: 48px; border-radius: 999px; border: 1px solid var(--line); background: #ffffffba; font-size: 1rem; }
 nav button[aria-pressed=true] { font-weight: 800; }
 button, input, select { font: inherit; }
@@ -60,7 +62,10 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env { border-top: 1px solid var(--line); padding: 10px 0; }
 .env-head { display: flex; align-items: baseline; gap: 10px; }
 .env-head b { margin-right: auto; }
-.env-head .env-del { min-height: 0; padding: 4px 10px; box-shadow: none; }
+.env-head .env-close { min-height: 40px; padding: 6px 14px; box-shadow: none; }
+.env-delete-row { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--line); text-align: right; }
+.env-del { min-height: 40px; padding: 6px 14px; box-shadow: none; background: transparent; color: #b3261e; font-size: .9rem; }
+.env-bar-label { display: block; margin-top: 8px; font-size: .78rem; color: var(--muted); }
 .env-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .env-inputs label { margin: 6px 0; }
 .env-add { display: flex; gap: 8px; margin-top: 8px; }
@@ -68,8 +73,9 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env-add input[name=note] { flex: 1; }
 .env-add-btn { background: linear-gradient(120deg,#f2a0c0,#e57ba5); color: white; box-shadow: 0 4px 14px #e57ba555; }
 .env ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
-.env ul li { padding: 2px 0; }
-.env-entry-del { min-height: 0; padding: 2px 8px; box-shadow: none; }
+.env ul li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.env ul li .env-entry-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.env-entry-del { flex: none; min-width: 40px; min-height: 40px; padding: 6px 10px; box-shadow: none; }
 .env-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: var(--env-bg,#fff); color: var(--env-ink,#173d32); border: 1px solid transparent; flex: 1 1 0; min-width: 0; }
 .env-btn { border-radius: 16px; padding: 10px 8px; }
@@ -100,6 +106,7 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
  .env-btn .env-left { font-size: .92rem; }
  .env-btn small { font-size: .68rem; }
 }
+@media (max-width:560px){ .env-add { flex-wrap: wrap; } .env-add input[name=amount] { width:auto; flex:1 1 110px; } .env-add input[name=note] { flex:2 1 160px; } .env-add-btn { flex:1 1 100%; min-height:44px; } #signout { margin-left:8px; } }
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
 section {
@@ -152,9 +159,11 @@ main:has(#login) { max-width: 530px; }
  .monthly-breakdown dd { text-align: right; }
 }
 .record-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap: 0 16px; }
-.comparison-scroll { overflow:auto; }
-.comparison { width:100%; min-width: 370px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
-.comparison th,.comparison td { text-align:right; padding:9px 8px; border-bottom:1px solid var(--line); }
+.comparison-scroll { overflow-x:auto; }
+.comparison { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; table-layout:fixed; }
+.comparison th,.comparison td { text-align:right; padding:9px 6px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.comparison th:first-child,.comparison td:first-child { width:34%; }
+@media (max-width:560px){ .comparison { font-size:.82rem; } .comparison th,.comparison td { padding:8px 3px; } }
 .comparison th:first-child { text-align:left; }
 .comparison thead { background:#eff5f0; }
 .week-dots { letter-spacing:5px; font-size:1.1rem; }
@@ -164,7 +173,9 @@ main:has(#login) { max-width: 530px; }
 .dash-card { padding:10px 14px; margin-bottom:0; border-radius:14px; box-shadow:none; font-size:.9rem; }
 .dash-card h2 { margin:0 0 4px; font-size:.95rem; }
 .dash-plan { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:2px 0; }
-.dash-plan span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dash-plan span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.dash-plan b { flex:none; }
+.dash-note { margin:6px 0 0; font-size:.75rem; color:var(--muted); }
 .dash-plan b { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .dash-plan-total { text-align:right; font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; }
 .dash-envs { display:flex; flex-wrap:wrap; gap:4px 6px; }
@@ -285,7 +296,7 @@ function readDraft(hash){
 let lastBudgeted=null;
 const openSections=new Set();
 function fold(id,title,note,inner){
- return '<details class="fold" data-fold="'+id+'"'+(openSections.has(id)?' open':'')+'><summary>'+title+(note?'<span class="fold-note">'+note+'</span>':'')+'</summary><div class="fold-body">'+inner+'</div></details>';
+ return '<details class="fold" data-fold="'+id+'"'+(openSections.has(id)?' open':'')+'><summary>'+title+'<span class="fold-note">'+note+'</span></summary><div class="fold-body">'+inner+'</div></details>';
 }
 function wireFolds(){
  document.querySelectorAll('details[data-fold]').forEach(d=>{
@@ -317,7 +328,7 @@ function renderDraft(){
  '<label>保存先<select name="destination"><option value="expense">予定支出</option><option value="goal">貯金目標</option></select></label>'+
  number('amount','金額（円）',draft.amount,'min="0" max="1000000000000"')+
  '<small>金額が決まっていなければ空欄のまま保存できます（貯金目標にする場合は金額が必要です）。</small>'+
- field('month','予定月・目標の期限','month',draft.date||month,'required')+
+ field('month','予定月・目標の期限：'+monthLabel(draft.date||month),'month',draft.date||month,'required')+
  '<button type="submit">下書きを保存</button> <button type="button" id="dismissDraft">閉じる</button></form><p>'+sourceLink(draft)+'</p></section>';
  el('dismissDraft').onclick=()=>{if(!busy){forgetDraft();renderDraft()}};
  el('importKondo').onsubmit=async e=>{
@@ -509,13 +520,13 @@ function monthScreen(){
  let envDetail='';
  if(openIdx>=0){
   const env=envelopes[openIdx],i=openIdx,entries=envEntries(env.name);
-  envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-del" data-idx="'+i+'" aria-label="'+escapeText(env.name)+'を削除">✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li>'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+' <button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button></form>';
+  envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-close" aria-label="詳細を閉じる">閉じる ✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><span class="env-bar-label">バーは残りの割合（赤い金額は残りが予算の半分以下）</span><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li><span class="env-entry-text">'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+'</span><button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="この記録を削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button><div class="env-delete-row"><button type="button" class="env-del" data-idx="'+i+'">この項目を削除</button></div></form>';
  }
  const addForm=openAdd?'<form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form>':'';
  const thisMonth=japanDate().slice(0,7);
  const isThisMonth=month===thisMonth;
  const envMonthNav='<div class="env-month-nav"><button type="button" id="envPrevMonth" aria-label="前月を見る">◀</button><span class="env-month-label'+(isThisMonth?'':' past')+'">'+monthLabel(month)+'分'+(isThisMonth?'':'（今月ではありません）')+'</span><button type="button" id="envNextMonth" aria-label="翌月を見る">▶</button>'+(isThisMonth?'':'<button type="button" class="env-month-now" id="envThisMonth">今月に戻る</button>')+'</div>';
- const envelopesHtml=fold('envelopes','よく買うものの予算を入力',monthLabel(month)+'分',envMonthNav+'<p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span></button></div>'+envDetail+addForm);
+ const envelopesHtml=fold('envelopes','よく買うものの予算を入力',monthLabel(month)+'分',envMonthNav+'<p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。<br><small>バーは残りの割合、赤い金額は残りが予算の半分以下の目印です。</small></p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span></button></div>'+envDetail+addForm);
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
@@ -546,7 +557,7 @@ function monthScreen(){
   const warn=remain<=+b/2?' warn':'';
   const left=remain>=0?yen(remain):yen(-remain)+' オーバー';
   return '<button type="button" class="dash-env" data-dash-env="'+i+'">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></button>';
- }).join('')+'</div></section>';
+ }).join('')+'</div><p class="dash-note">赤い金額は残りが予算の半分以下</p></section>';
  const dashboardHtml='<div class="dash-grid">'+planCards+envSummaryCard+'</div>';
  const weekEndDate=new Date(Date.UTC(...weekStart.split('-').map((v,i)=>i===1?Number(v)-1:Number(v))));weekEndDate.setUTCDate(weekEndDate.getUTCDate()+6);
  const weekEnd=weekEndDate.toISOString().slice(0,10);
@@ -556,19 +567,19 @@ function monthScreen(){
  const weekAutoDetail=Object.entries(weekAutoByEnv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([name,v])=>envEmoji(name)+' '+escapeText(name)+' '+yen(v)).join(' · ');
  const weekSpentValue=(weekEntry.spent!==undefined&&weekEntry.spent!==null&&weekEntry.spent!=='')?weekEntry.spent:weekAutoTotal;
  const weeklyAutoHtml='<p class="weekly-auto">よく買うものの記録から自動計算：<b>'+yen(weekAutoTotal)+'</b>'+(weekAutoDetail?'（'+weekAutoDetail+'）':'')+'<br><small>レシートの日付で集計しています。金額は書き換えて保存できます。</small></p>';
- const weeklyHtml=fold('weekly','今週の振り返り','自動計算 '+yen(weekAutoTotal)+(weekEntry.checked?' · 確認済み ✓':' · 未確認'),'<p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p>'+weeklyAutoHtml+'<form id="weeklyReview">'+number('spent','今週使った金額（円）',weekSpentValue)+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'') );
+ const weeklyHtml=fold('weekly','今週の振り返り','自動計算 '+yen(weekAutoTotal)+(weekEntry.checked?' · 確認済み ✓':' · 未確認'),'<p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p>'+weeklyAutoHtml+'<form id="weeklyReview">'+number('spent','今週使った金額（円）',weekSpentValue)+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'') );
  const recordTools=fold('record','月次の記録','','<button id="recordPrevious" type="button">先月の実績を記録</button>'+
-  '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??5,'min="1" max="31" required')+
-  field('time','通知時刻（日本時間）','time',recordReminder?.time??'20:00','required')+
+  '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??'','min="1" max="31" required placeholder="例：5"')+
+  field('time','通知時刻（日本時間）','time',recordReminder?.time??'','required')+
   '</div><button type="submit">記録日を保存</button></form>'+
   (recordReminder?'<p><button id="recordCalendar" type="button">記録リマインダーをカレンダーに追加</button></p>':'') );
  const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
  const planBalance=balance('plan');
  const hasPlanInput=ledger.plan&&Object.values(ledger.plan).some(v=>v!==''&&v!=null);
  const heroHtml=!hasPlanInput?'':'<section class="hero hero-small"><div class="hero-line"><span>使えるお金の見込み</span><strong>'+planBalance+'</strong></div><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>';
- const ledgerHtml=fold('ledger','月の収支を入力',monthLabel(month),field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p>');
- const reminderNote=r?(checked?'今月は確認済み':due?'確認しましょう':'毎月 '+r.day+' 日'):'未設定';
- const reminderHtml=fold('reminder','貯金日の確認',reminderNote,(r?'<p>'+(checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):''));
+ const ledgerHtml=fold('ledger','月の収支を入力',monthLabel(month),field('month','対象月：'+monthLabel(month),'month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>{const v=ledger[kind]?.[id];return number(id,label,(v===0||v==='0')?'':(v??''),'min="0" max="1000000000000" placeholder="未入力"')}+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p>');
+ const reminderNote=r?(checked?'今月は確認済み':due?'確認しましょう':'毎月 '+r.day+' 日 '+(r.time||'')):'未設定';
+ const reminderHtml=fold('reminder','貯金日の確認',reminderNote,(r?'':'<p>まだ設定されていません。貯金日と通知時刻を入れて保存してください。</p>')+(r?'<p>'+(checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??'','min="1" max="31" required placeholder="例：25"')+field('time','通知時刻（日本時間）','time',r?.time??'','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):''));
  el('view').innerHTML=budgetedBannerHtml()+dashboardHtml+heroHtml+weeklyHtml+ledgerHtml+reminderHtml;
  wireBudgetedBanner();
  el('view').insertAdjacentHTML('beforeend',envelopesHtml+renderComparison(ledger,importedTotal,imported.length>0,spentImported)+recordTools);
@@ -675,9 +686,13 @@ function monthScreen(){
   state.envelopeSpent=map;
   save('「'+env.name+'」に '+yen(+amount)+' を追加しました。');
  });
+ const envClose=document.querySelector('.env-close');
+ if(envClose)envClose.onclick=()=>{openEnv=null;render();};
  document.querySelectorAll('.env-entry-del').forEach(btn=>btn.onclick=()=>{
   const i=+btn.dataset.env,j=+btn.dataset.entry;
   const env=envelopes[i];
+  const target=envEntries(env.name)[j];
+  if(!confirm('「'+env.name+'」の記録（'+yen(target.amount)+(target.note?' · '+target.note:'')+'）を削除しますか？'))return;
   const map={...(state.envelopeSpent||{})};
   const monthMap={...(map[month]||{})};
   const list=envEntries(env.name).slice();
@@ -700,6 +715,7 @@ function monthScreen(){
  document.querySelectorAll('.env-del').forEach(btn=>btn.onclick=()=>{
   const list=envelopeList();
   const removed=list[+btn.dataset.idx];
+  if(!confirm('「'+removed.name+'」の項目を削除しますか？今月の記録も一緒に消えます。'))return;
   openEnv=null;
   state.envelopes=list.filter((_,i)=>i!==+btn.dataset.idx);
   const spentMap={...((state.envelopeSpent||{})[month]||{})};
@@ -779,7 +795,7 @@ function weeklyCalendar(r){
  el('message').textContent='毎週の通知ファイルを作成しました。カレンダーで読み込んでください。設定変更時はカレンダーの旧予定を置き換えてください。';
 }
 function goalsScreen(){
- el('view').innerHTML=budgetedBannerHtml()+'<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +goalTree(g.target>0?Math.min(1,g.saved/g.target):0)+'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限','month','','required')+'<button type="submit">追加</button></form></section></div>';
+ el('view').innerHTML=budgetedBannerHtml()+'<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +goalTree(g.target>0?Math.min(1,g.saved/g.target):0)+'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限（年・月）','month','','required')+'<button type="submit">追加</button></form></section></div>';
  wireBudgetedBanner();
  el('goal').onsubmit=e=>{e.preventDefault();const g=values(e.target);if(!g.name.trim())return;state.goals.push({...g,target:+g.target,saved:0});save('目標を追加しました。')};
  document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();state.goals[form.dataset.goal].saved=+values(form).saved;save('積立額を更新しました。')});
@@ -822,7 +838,7 @@ function assetsScreen(){
 }
 function render(){
  renderDraft();
- el('headMonth').textContent=tab==='month'?monthLabel(month):'';
+ el('headMonth').textContent=monthLabel(month);
  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
  ({month:monthScreen,goals:goalsScreen,assets:assetsScreen})[tab]();
 }
