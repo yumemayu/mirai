@@ -168,7 +168,9 @@ main:has(#login) { max-width: 530px; }
 .dash-plan b { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .dash-plan-total { text-align:right; font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; }
 .dash-envs { display:flex; flex-wrap:wrap; gap:4px 6px; }
-.dash-env { display:inline-flex; gap:4px; align-items:baseline; padding:1px 8px; border:1px solid var(--line); border-radius:999px; white-space:nowrap; }
+.dash-env { display:inline-flex; gap:4px; align-items:baseline; padding:3px 10px; min-height:32px; border:1px solid var(--line); border-radius:999px; white-space:nowrap; background:#fff; box-shadow:none; font-weight:400; font-size:.9rem; }
+.dash-env-card { cursor:pointer; }
+.dash-env-card h2::after { content:' ▸'; color:var(--muted); font-weight:400; }
 .dash-envs .dash-left { font-weight:700; font-variant-numeric:tabular-nums; }
 .dash-envs .dash-left.warn { color:#b3261e; }
 .weekly-auto { font-size:.9rem; color:#46665a; }
@@ -537,13 +539,13 @@ function monthScreen(){
   const planTotalHtml=planItems.length>1&&planUnset<planItems.length?'<div class="dash-plan-total">合計 '+yen(planTotal)+(planUnset?'（金額未定'+planUnset+'件）':'')+'</div>':'';
   return '<section class="dash-card"><h2>📅 '+(planMonth===month?Number(planMonth.slice(5,7))+'月':monthLabel(planMonth))+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+planTotalHtml+'</section>';
  }).join('');
- const envSummaryCard='<section class="dash-card"><h2>🧺 よく買うもの（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
+ const envSummaryCard='<section class="dash-card dash-env-card" id="dashEnvCard"><h2>🧺 よく買うもの（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
   const b=env.budget;
-  if(b===''||b==null||+b<=0)return '<span class="dash-env">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></span>';
+  if(b===''||b==null||+b<=0)return '<button type="button" class="dash-env" data-dash-env="'+i+'">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></button>';
   const remain=+b-envSums[i];
   const warn=remain<=+b/2?' warn':'';
   const left=remain>=0?yen(remain):yen(-remain)+' オーバー';
-  return '<span class="dash-env">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></span>';
+  return '<button type="button" class="dash-env" data-dash-env="'+i+'">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></button>';
  }).join('')+'</div></section>';
  const dashboardHtml='<div class="dash-grid">'+planCards+envSummaryCard+'</div>';
  const weekEndDate=new Date(Date.UTC(...weekStart.split('-').map((v,i)=>i===1?Number(v)-1:Number(v))));weekEndDate.setUTCDate(weekEndDate.getUTCDate()+6);
@@ -633,6 +635,20 @@ function monthScreen(){
   openEnv=null;
   render();
  });
+ const openEnvelopesSection=name=>{
+  openSections.add('envelopes');
+  if(name){openEnv=name;openAdd=false;}
+  render();
+  requestAnimationFrame(()=>{
+   const d=document.querySelector('details[data-fold="envelopes"]');
+   if(d)d.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+ };
+ document.querySelectorAll('[data-dash-env]').forEach(btn=>btn.onclick=e=>{
+  e.stopPropagation();
+  openEnvelopesSection(envelopes[+btn.dataset.dashEnv]?.name);
+ });
+ if(el('dashEnvCard'))el('dashEnvCard').onclick=()=>openEnvelopesSection(null);
  if(el('envPrevMonth'))el('envPrevMonth').onclick=()=>{month=previousMonth(month);render();};
  if(el('envNextMonth'))el('envNextMonth').onclick=()=>{month=nextMonth(month);render();};
  if(el('envThisMonth'))el('envThisMonth').onclick=()=>{month=japanDate().slice(0,7);render();};
