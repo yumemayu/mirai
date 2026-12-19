@@ -70,11 +70,13 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .env-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 16px; background: var(--env-bg,#fff); color: var(--env-ink,#173d32); border: 1px solid transparent; flex: 1 1 0; min-width: 0; }
 .env-btn { border-radius: 16px; padding: 10px 8px; }
-.env-btn small { font-weight: 400; color: var(--env-ink,#49625d); opacity: .8; font-size: .72rem; white-space: nowrap; }
+.env-btn small { font-weight: 400; color: var(--env-ink,#49625d); opacity: .8; font-size: .72rem; text-align: center; font-variant-numeric: tabular-nums; }
 .env-btn[aria-pressed=true] { background: var(--env-active); color: #fff; }
 .env-btn[aria-pressed=true] small { color: #fff; opacity: 1; }
 .env-btn .env-title { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-.env-btn .env-left { font-size: 1.15rem; font-weight: 800; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.env-btn .env-left { font-size: 1.15rem; font-weight: 800; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+.env-btn .env-amt { white-space: nowrap; }
+.env-btn[data-add] { justify-content: center; }
 .env-btn .env-left.warn { color: #b3261e; }
 .env-btn[aria-pressed=true] .env-left.warn { color: #fff; }
 .env-bar { width: 100%; height: 8px; margin: 3px 0 2px; border-radius: 999px; background: #ffffffa6; overflow: hidden; }
@@ -85,8 +87,10 @@ input[type=checkbox] { width: auto; min-height: auto; accent-color: #e57ba5; }
 .env-month-nav button { min-width: 48px; min-height: 48px; padding: 9px 14px; font-size: 1rem; }
 .env-month-nav .env-month-now { font-size: .9rem; }
 @media (max-width: 560px) {
- .env-btn { flex: 1 1 28%; padding: 10px 4px; }
- .env-btn .env-left { font-size: 1rem; }
+ .env-btn { flex: 1 1 28%; max-width: calc((100% - 16px) / 3); padding: 10px 4px; }
+ .env-btn .env-title { font-size: .9rem; white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.3; }
+ .env-btn .env-left { font-size: .92rem; }
+ .env-btn small { font-size: .68rem; }
 }
 :focus-visible { outline: 3px solid #448b73; outline-offset: 2px; }
 small, p { color: var(--muted); }
@@ -468,8 +472,8 @@ function monthScreen(){
   const remain=+b-envSums[i];
   const pct=Math.max(0,Math.min(100,remain/+b*100));
   const warn=remain<=+b/2?' warn':'';
-  const left=remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
-  return title+'<span class="env-left'+warn+'">'+left+'</span><span class="env-bar"><div style="width:'+pct+'%"></div></span><small>'+yen(+b)+'中 '+yen(envSums[i])+'使用</small>';
+  const left=remain>=0?'あと <span class="env-amt">'+yen(remain)+'</span>':'<span class="env-amt">'+yen(-remain)+'</span> オーバー';
+  return title+'<span class="env-left'+warn+'">'+left+'</span><span class="env-bar"><div style="width:'+pct+'%"></div></span><small>'+yen(envSums[i])+' / '+yen(+b)+'</small>';
  };
  let envDetail='';
  if(openIdx>=0){
@@ -480,7 +484,7 @@ function monthScreen(){
  const thisMonth=japanDate().slice(0,7);
  const isThisMonth=month===thisMonth;
  const envMonthNav='<div class="env-month-nav"><button type="button" id="envPrevMonth" aria-label="前月を見る">◀</button><span class="env-month-label'+(isThisMonth?'':' past')+'">'+monthLabel(month)+'分'+(isThisMonth?'':'（今月ではありません）')+'</span><button type="button" id="envNextMonth" aria-label="翌月を見る">▶</button>'+(isThisMonth?'':'<button type="button" class="env-month-now" id="envThisMonth">今月に戻る</button>')+'</div>';
- const envelopesHtml='<section><h2>よく買うものの予算</h2>'+envMonthNav+'<p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span><span class="env-left">　</span><span class="env-bar"><div style="width:0%"></div></span><small>新しいもの</small></button></div>'+envDetail+addForm+'</section>';
+ const envelopesHtml='<section><h2>よく買うものの予算</h2>'+envMonthNav+'<p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。</p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span></button></div>'+envDetail+addForm+'</section>';
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
  const balance=mode=>ledger[mode]||(mode==='plan'&&imported.length)||(mode==='actual'&&spentImported>0)?yen(sum(ledger[mode]||{},cashFields,id=>id==='income'?1:-1)-(mode==='plan'?importedTotal:0)-(mode==='actual'?spentImported:0)):'—';
@@ -504,7 +508,7 @@ function monthScreen(){
   const planTotalHtml=planItems.length>1&&planUnset<planItems.length?'<div class="dash-plan-total">合計 '+yen(planTotal)+(planUnset?'（金額未定'+planUnset+'件）':'')+'</div>':'';
   return '<section class="dash-card"><h2>📅 '+(planMonth===month?Number(planMonth.slice(5,7))+'月':monthLabel(planMonth))+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+planTotalHtml+'</section>';
  }).join('');
- const envSummaryCard='<section class="dash-card"><h2>🧺 よく買うものの袋（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
+ const envSummaryCard='<section class="dash-card"><h2>🧺 よく買うもの（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
   const b=env.budget;
   if(b===''||b==null||+b<=0)return '<span class="dash-env">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></span>';
   const remain=+b-envSums[i];
@@ -520,7 +524,7 @@ function monthScreen(){
  const weekAutoTotal=Object.values(weekAutoByEnv).reduce((t,v)=>t+v,0);
  const weekAutoDetail=Object.entries(weekAutoByEnv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([name,v])=>envEmoji(name)+' '+escapeText(name)+' '+yen(v)).join(' · ');
  const weekSpentValue=(weekEntry.spent!==undefined&&weekEntry.spent!==null&&weekEntry.spent!=='')?weekEntry.spent:weekAutoTotal;
- const weeklyAutoHtml='<p class="weekly-auto">袋の記録から自動計算：<b>'+yen(weekAutoTotal)+'</b>'+(weekAutoDetail?'（'+weekAutoDetail+'）':'')+'<br><small>レシートの日付で集計しています。金額は書き換えて保存できます。</small></p>';
+ const weeklyAutoHtml='<p class="weekly-auto">よく買うものの記録から自動計算：<b>'+yen(weekAutoTotal)+'</b>'+(weekAutoDetail?'（'+weekAutoDetail+'）':'')+'<br><small>レシートの日付で集計しています。金額は書き換えて保存できます。</small></p>';
  const weeklyHtml='<section><h2>今週の振り返り</h2><p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p>'+weeklyAutoHtml+'<form id="weeklyReview">'+number('spent','今週使った金額（円）',weekSpentValue)+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'')+'</section>';
  const recordTools='<section><h2>月次の記録</h2><button id="recordPrevious" type="button">先月の実績を記録</button>'+
   '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??5,'min="1" max="31" required')+
