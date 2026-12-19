@@ -148,6 +148,15 @@ main:has(#login) { max-width: 530px; }
 .week-dots { letter-spacing:5px; font-size:1.1rem; }
 .muse-tools { margin:10px 0 14px; }
 .muse-tools textarea { width:100%; font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; }
+.dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:16px; }
+.dash-card h2 { margin-top:0; }
+.dash-plan { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); }
+.dash-plan:last-child { border-bottom:0; }
+.dash-plan b { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.dash-envs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 8px; text-align:center; }
+.dash-envs .dash-left { display:block; font-weight:800; font-variant-numeric:tabular-nums; }
+.dash-envs .dash-left.warn { color:#b3261e; }
+.weekly-auto { font-size:.9rem; color:#46665a; }
 </style>
 <header><b>みらい</b><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
 <main><h1 id="heading">今月のお金</h1><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産と運用</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
@@ -484,7 +493,27 @@ function monthScreen(){
  const weeklyPace=weeklyBase>0?Math.round(weeklyBase/(daysInMonth/7)):null;
  const weekDots=mondaysOfMonth(month).map(k=>weekly[k]?.checked?'●':'○').join('');
  const wr=state.weeklyReminder;
- const weeklyHtml='<section><h2>今週の振り返り</h2><p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p><form id="weeklyReview">'+number('spent','今週使った金額（円）',weekEntry.spent??'')+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'')+'</section>';
+ const planMonth=(state.kondoExpenses?.[nextMonth(month)]||[]).length?nextMonth(month):((state.kondoExpenses?.[month]||[]).length?month:null);
+ const planItems=planMonth?[...(state.kondoExpenses[planMonth]||[])].sort((a,b)=>Number(b.amount||0)-Number(a.amount||0)):[];
+ const planCard=planMonth?'<section class="dash-card"><h2>📅 '+monthLabel(planMonth)+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+'</section>':'';
+ const envSummaryCard='<section class="dash-card"><h2>🧺 よく買うものの袋（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
+  const b=env.budget;
+  if(b===''||b==null||+b<=0)return '<div>'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></div>';
+  const remain=+b-envSums[i];
+  const warn=remain<=+b/2?' warn':'';
+  const left=remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
+  return '<div>'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></div>';
+ }).join('')+'</div></section>';
+ const dashboardHtml='<div class="dash-grid">'+planCard+envSummaryCard+'</div>';
+ const weekEndDate=new Date(Date.UTC(...weekStart.split('-').map((v,i)=>i===1?Number(v)-1:Number(v))));weekEndDate.setUTCDate(weekEndDate.getUTCDate()+6);
+ const weekEnd=weekEndDate.toISOString().slice(0,10);
+ const weekAutoByEnv={};
+ Object.values(state.envelopeSpent||{}).forEach(byEnv=>{if(!byEnv||typeof byEnv!=='object')return;Object.entries(byEnv).forEach(([name,entries])=>{if(!Array.isArray(entries))return;entries.forEach(e=>{if(e.date&&e.date>=weekStart&&e.date<=weekEnd)weekAutoByEnv[name]=(weekAutoByEnv[name]||0)+Number(e.amount||0);});});});
+ const weekAutoTotal=Object.values(weekAutoByEnv).reduce((t,v)=>t+v,0);
+ const weekAutoDetail=Object.entries(weekAutoByEnv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([name,v])=>envEmoji(name)+' '+escapeText(name)+' '+yen(v)).join(' · ');
+ const weekSpentValue=(weekEntry.spent!==undefined&&weekEntry.spent!==null&&weekEntry.spent!=='')?weekEntry.spent:weekAutoTotal;
+ const weeklyAutoHtml='<p class="weekly-auto">袋の記録から自動計算：<b>'+yen(weekAutoTotal)+'</b>'+(weekAutoDetail?'（'+weekAutoDetail+'）':'')+'<br><small>袋に入力した日で集計しています。金額は書き換えて保存できます。</small></p>';
+ const weeklyHtml='<section><h2>今週の振り返り</h2><p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p>'+weeklyAutoHtml+'<form id="weeklyReview">'+number('spent','今週使った金額（円）',weekSpentValue)+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'20:00','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'')+'</section>';
  const recordTools='<section><h2>月次の記録</h2><button id="recordPrevious" type="button">先月の実績を記録</button>'+
   '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??5,'min="1" max="31" required')+
   field('time','通知時刻（日本時間）','time',recordReminder?.time??'20:00','required')+
@@ -492,7 +521,7 @@ function monthScreen(){
   (recordReminder?'<p><button id="recordCalendar" type="button">記録リマインダーをカレンダーに追加</button></p>':'')+
   '</section>';
  const copy=kind==='plan'?'<div class="fixed-copy"><button type="button" id="copyFixed"'+(canCopy?'':' disabled')+'>先月の固定費をコピー</button><small id="copyHint" role="status">'+(canCopy?'先月の予定 '+yen(Number(prior)):'先月の予定に固定費の入力がありません')+'</small></div>':'';
- el('view').innerHTML=budgetedBannerHtml()+'<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>'+weeklyHtml+'<div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
+ el('view').innerHTML=budgetedBannerHtml()+dashboardHtml+'<section class="hero">使えるお金の見込み<strong>'+balance('plan')+'</strong><p>予定の手取りから支出と積立を引いた額</p><dl class="monthly-breakdown">'+breakdown.map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+(amount===null?'—':yen(amount))+'</dd></div>').join('')+'</dl></section>'+weeklyHtml+'<div class="grid"><section><h2>月の収支</h2>'+field('month','対象月','month',month)+'<label>入力内容<select id="kind"><option value="plan">予定</option><option value="actual">実績</option></select></label><form id="ledger">'+cashFields.map(([id,label])=>number(id,label,ledger[kind]?.[id]??'')+(id==='fixed'?copy:'')).join('')+'<button type="submit">収支を保存</button></form><p>実績の差し引き <b>'+balance('actual')+'</b></p></section><section><h2>貯金日の確認</h2>'+(r?'<p>'+ (checked?'今月は確認済み':due?'今月の積立を確認しましょう':'今月の貯金日は毎月 '+r.day+' 日の設定です')+'</p>':'')+'<form id="reminder">'+number('day','毎月の貯金日',r?.day??25,'min="1" max="31" required')+field('time','通知時刻（日本時間）','time',r?.time??'20:00','required')+'<button type="submit">設定を保存</button></form>'+(r?'<p><button id="calendar">カレンダー用の通知を作成</button></p><small>通知ファイルをカレンダーに取り込み、通知を有効にしてください。月に指定日がない場合は月末です。</small>'+(checked?'':'<p><button id="confirm">今月の積立を確認</button></p>'):'')+'</section></div>';
  wireBudgetedBanner();
  el('view').insertAdjacentHTML('beforeend',envelopesHtml+renderComparison(ledger,importedTotal,imported.length>0,spentImported)+recordTools);
  el('recordPrevious').onclick=()=>{
