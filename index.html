@@ -148,13 +148,16 @@ main:has(#login) { max-width: 530px; }
 .week-dots { letter-spacing:5px; font-size:1.1rem; }
 .muse-tools { margin:10px 0 14px; }
 .muse-tools textarea { width:100%; font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; }
-.dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:16px; }
-.dash-card h2 { margin-top:0; }
-.dash-plan { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); }
-.dash-plan:last-child { border-bottom:0; }
+.dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-bottom:10px; align-items:start; }
+.dash-card { padding:10px 14px; margin-bottom:0; border-radius:14px; box-shadow:none; font-size:.9rem; }
+.dash-card h2 { margin:0 0 4px; font-size:.95rem; }
+.dash-plan { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:2px 0; }
+.dash-plan span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dash-plan b { font-variant-numeric:tabular-nums; white-space:nowrap; }
-.dash-envs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 8px; text-align:center; }
-.dash-envs .dash-left { display:block; font-weight:800; font-variant-numeric:tabular-nums; }
+.dash-plan-total { text-align:right; font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+.dash-envs { display:flex; flex-wrap:wrap; gap:4px 6px; }
+.dash-env { display:inline-flex; gap:4px; align-items:baseline; padding:1px 8px; border:1px solid var(--line); border-radius:999px; white-space:nowrap; }
+.dash-envs .dash-left { font-weight:700; font-variant-numeric:tabular-nums; }
 .dash-envs .dash-left.warn { color:#b3261e; }
 .weekly-auto { font-size:.9rem; color:#46665a; }
 </style>
@@ -493,18 +496,21 @@ function monthScreen(){
  const weeklyPace=weeklyBase>0?Math.round(weeklyBase/(daysInMonth/7)):null;
  const weekDots=mondaysOfMonth(month).map(k=>weekly[k]?.checked?'●':'○').join('');
  const wr=state.weeklyReminder;
- const planMonth=(state.kondoExpenses?.[nextMonth(month)]||[]).length?nextMonth(month):((state.kondoExpenses?.[month]||[]).length?month:null);
- const planItems=planMonth?[...(state.kondoExpenses[planMonth]||[])].sort((a,b)=>Number(b.amount||0)-Number(a.amount||0)):[];
- const planCard=planMonth?'<section class="dash-card"><h2>📅 '+monthLabel(planMonth)+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+'</section>':'';
+ const planCards=[month,nextMonth(month)].map(planMonth=>{
+  const planItems=[...(state.kondoExpenses?.[planMonth]||[])].sort((a,b)=>Number(b.amount||0)-Number(a.amount||0));
+  if(!planItems.length)return '';
+  const planTotal=planItems.reduce((t,item)=>t+Number(item.amount||0),0);
+  return '<section class="dash-card"><h2>📅 '+(planMonth===month?Number(planMonth.slice(5,7))+'月':monthLabel(planMonth))+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+(planItems.length>1?'<div class="dash-plan-total">合計 '+yen(planTotal)+'</div>':'')+'</section>';
+ }).join('');
  const envSummaryCard='<section class="dash-card"><h2>🧺 よく買うものの袋（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
   const b=env.budget;
-  if(b===''||b==null||+b<=0)return '<div>'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></div>';
+  if(b===''||b==null||+b<=0)return '<span class="dash-env">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></span>';
   const remain=+b-envSums[i];
   const warn=remain<=+b/2?' warn':'';
-  const left=remain>=0?'あと '+yen(remain):yen(-remain)+' オーバー';
-  return '<div>'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></div>';
+  const left=remain>=0?yen(remain):yen(-remain)+' オーバー';
+  return '<span class="dash-env">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></span>';
  }).join('')+'</div></section>';
- const dashboardHtml='<div class="dash-grid">'+planCard+envSummaryCard+'</div>';
+ const dashboardHtml='<div class="dash-grid">'+planCards+envSummaryCard+'</div>';
  const weekEndDate=new Date(Date.UTC(...weekStart.split('-').map((v,i)=>i===1?Number(v)-1:Number(v))));weekEndDate.setUTCDate(weekEndDate.getUTCDate()+6);
  const weekEnd=weekEndDate.toISOString().slice(0,10);
  const weekAutoByEnv={};
