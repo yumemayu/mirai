@@ -500,7 +500,9 @@ function monthScreen(){
   const planItems=[...(state.kondoExpenses?.[planMonth]||[])].sort((a,b)=>Number(b.amount||0)-Number(a.amount||0));
   if(!planItems.length)return '';
   const planTotal=planItems.reduce((t,item)=>t+Number(item.amount||0),0);
-  return '<section class="dash-card"><h2>📅 '+(planMonth===month?Number(planMonth.slice(5,7))+'月':monthLabel(planMonth))+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+(planItems.length>1?'<div class="dash-plan-total">合計 '+yen(planTotal)+'</div>':'')+'</section>';
+  const planUnset=planItems.filter(item=>!item.amount).length;
+  const planTotalHtml=planItems.length>1&&planUnset<planItems.length?'<div class="dash-plan-total">合計 '+yen(planTotal)+(planUnset?'（金額未定'+planUnset+'件）':'')+'</div>':'';
+  return '<section class="dash-card"><h2>📅 '+(planMonth===month?Number(planMonth.slice(5,7))+'月':monthLabel(planMonth))+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+planTotalHtml+'</section>';
  }).join('');
  const envSummaryCard='<section class="dash-card"><h2>🧺 よく買うものの袋（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
   const b=env.budget;
