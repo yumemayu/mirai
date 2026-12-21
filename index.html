@@ -864,11 +864,30 @@ const DEFAULT_TODOS=[
  {id:'nursery-result-2027-02',title:'保育園 転園結果通知（SMS＋郵送）',note:'',date:'2027-02-26',repeat:'',done:false,doneMonth:''},
  {id:'hiiro-class-2027-04',title:'ひいろ 1歳児クラス進級',note:'',date:'2027-04-01',repeat:'',done:false,doneMonth:''},
  {id:'mees-tuition-2027-spring',title:'MEES学費 1学期（請求が来たら金額記入）',note:'',date:'2027-04-01',repeat:'',done:false,doneMonth:''},
+ {id:'momo-birthday-2027',title:'ももか バースデー（1月）',note:'日にち要確認',date:'2027-01-01',repeat:'',done:false,doneMonth:'',v:1},
+ {id:'momo-grade3-2027-09',title:'ももか 3年生に進級',note:'インターは9月進級',date:'2027-09-01',repeat:'',done:false,doneMonth:'',v:1},
+ {id:'momo-ortho',title:'ももか 矯正相談（歯列）',note:'',date:'',repeat:'',done:false,doneMonth:'',v:1},
  {id:'insurance-review',title:'保険の見直し（生命・医療・学資など、今の加入状況から確認）',note:'',date:'',repeat:'',done:false,doneMonth:''},
  {id:'asset-plan',title:'資産運用の方針を決める（みらいの資産残高入力・MetaMask棚卸しも）',note:'',date:'',repeat:'',done:false,doneMonth:''},
  {id:'blockfi-kroll',title:'BlockFi配当 $12,758.09 の受取手続き（Kroll）',note:'',date:'',repeat:'',done:false,doneMonth:''},
 ];
-function todoList(){return Array.isArray(state.todos)?state.todos:DEFAULT_TODOS;}
+const LEGACY_SEED_IDS=['jkk-monthly','jkk-2026-12','iherb-2026-12','mees-tuition-2027-01','nursery-apply-2027-01','amazon-return-2027-01','nursery-result-2027-02','hiiro-class-2027-04','mees-tuition-2027-spring','insurance-review','asset-plan','blockfi-kroll'];
+function todoList(){
+ if(!Array.isArray(state.todos))return DEFAULT_TODOS;
+ const seeded=new Set(Array.isArray(state.todosSeeded)?state.todosSeeded:LEGACY_SEED_IDS);
+ const list=state.todos.map(item=>{
+  const seed=DEFAULT_TODOS.find(entry=>entry.id===item.id);
+  return seed&&(seed.v||1)>(item.v||1)?{...seed,done:item.done,doneMonth:item.doneMonth}:item;
+ });
+ for(const seed of DEFAULT_TODOS){
+  if(!seeded.has(seed.id)&&!list.some(item=>item.id===seed.id))list.push(seed);
+ }
+ return list;
+}
+function saveTodos(list,message){
+ state={...state,todos:list,todosSeeded:DEFAULT_TODOS.map(item=>item.id)};
+ save(message);
+}
 function todoDone(item){
  return item.repeat==='monthly'?item.doneMonth===japanDate().slice(0,7):Boolean(item.done);
 }
@@ -906,22 +925,19 @@ function calendarScreen(){
   if(!item)return;
   if(item.repeat==='monthly')item.doneMonth=box.checked?thisMonth:'';
   else item.done=box.checked;
-  state={...state,todos:list};
-  save(box.checked?'完了にしました。':'未完了に戻しました。');
+  saveTodos(list,box.checked?'完了にしました。':'未完了に戻しました。');
  });
  document.querySelectorAll('[data-todo-del]').forEach(button=>button.onclick=()=>{
   const item=todoList().find(entry=>entry.id===button.dataset.todoDel);
   if(!item||!confirm('「'+item.title+'」を削除しますか？'))return;
-  state={...state,todos:todoList().filter(entry=>entry.id!==item.id)};
-  save('削除しました。');
+  saveTodos(todoList().filter(entry=>entry.id!==item.id),'削除しました。');
  });
  el('todoForm').onsubmit=e=>{
   e.preventDefault();
   const v=values(e.target);
   if(!v.title.trim())return;
   const item={id:'todo-'+Date.now(),title:v.title.trim(),note:(v.note||'').trim(),date:v.repeat?'':(v.date||''),repeat:v.repeat?'monthly':'',done:false,doneMonth:''};
-  state={...state,todos:[...todoList(),item]};
-  save('やることを追加しました。');
+  saveTodos([...todoList(),item],'やることを追加しました。');
  };
 }
 function render(){
