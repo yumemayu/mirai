@@ -549,7 +549,7 @@ function monthScreen(){
  let envDetail='';
  if(openIdx>=0){
   const env=envelopes[openIdx],i=openIdx,entries=envEntries(env.name);
-  envDetail='<form id="envelopes"><div class="env"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-close" aria-label="詳細を閉じる">閉じる ✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><span class="env-bar-label">バーは残りの割合（赤い金額は残りが予算の半分以下）</span><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul>'+entries.map((e,j)=>'<li><span class="env-entry-text">'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+'</span><button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="この記録を削除">✕</button></li>').join('')+'</ul>':'')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button><div class="env-delete-row"><button type="button" class="env-del" data-idx="'+i+'">この項目を削除</button></div></form>';
+  envDetail='<form id="envelopes"><div class="env" id="envDetailBox"><div class="env-head"><b>'+escapeText(env.name)+'</b><span id="envLeft0"></span><button type="button" class="env-close" aria-label="詳細を閉じる">閉じる ✕</button></div><div class="env-inputs"><label>月予算<input type="number" name="envBudget" value="'+(env.budget??'')+'" min="0" max="100000000"></label><span>今月使った <b>'+yen(envSums[i])+'</b>（'+entries.length+'回）</span></div><span class="env-bar-label">バーは残りの割合（赤い金額は残りが予算の半分以下）</span><div class="bar"><div id="envBar0"></div></div>'+(entries.length?'<ul class="env-entries">'+entries.map((e,j)=>({e,j})).sort((a,b)=>(b.e.date||'').localeCompare(a.e.date||'')).map(({e,j})=>'<li><span class="env-entry-text">'+e.date.slice(5).replace('-','/')+' · '+yen(e.amount)+(e.note?' · '+escapeText(e.note):'')+'</span><button type="button" class="env-entry-del" data-env="'+i+'" data-entry="'+j+'" aria-label="この記録を削除">✕</button></li>').join('')+'</ul>':'<p class="env-empty">まだ記録がありません</p>')+'<div class="env-add" data-idx="'+i+'"><input type="number" name="amount" min="1" max="100000000" placeholder="金額" aria-label="金額"><input name="note" maxlength="40" placeholder="メモ（例：ダイソー）" aria-label="メモ"><button type="button" class="env-add-btn">追加</button></div></div><button type="submit">月予算を保存</button><div class="env-delete-row"><button type="button" class="env-del" data-idx="'+i+'">この項目を削除</button></div></form>';
  }
  const addForm=openAdd?'<form id="addEnvelope"><label>追加するもの<input name="newName" maxlength="40" placeholder="例：おやつ"></label><label>月予算<input type="number" name="newBudget" min="0" max="100000000" placeholder="円"></label><button type="submit">追加</button></form>':'';
  const thisMonth=japanDate().slice(0,7);
@@ -669,6 +669,10 @@ function monthScreen(){
   openEnv=openEnv===name?null:name;
   openAdd=false;
   render();
+  if(openEnv)requestAnimationFrame(()=>{
+   const box=document.getElementById('envDetailBox');
+   if(box)box.scrollIntoView({behavior:'smooth',block:'start'});
+  });
  });
  document.querySelectorAll('.env-btn[data-add]').forEach(btn=>btn.onclick=()=>{
   openAdd=!openAdd;
@@ -680,7 +684,8 @@ function monthScreen(){
   if(name){openEnv=name;openAdd=false;}
   render();
   requestAnimationFrame(()=>{
-   const d=document.querySelector('details[data-fold="envelopes"]');
+   const box=document.getElementById('envDetailBox');
+   const d=box||document.querySelector('details[data-fold="envelopes"]');
    if(d)d.scrollIntoView({behavior:'smooth',block:'start'});
   });
  };
