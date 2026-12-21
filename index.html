@@ -206,6 +206,17 @@ details.fold > .fold-body > section { margin-bottom: 0; padding: 0; border: 0; b
 .todo-done .todo-text { color: var(--muted); text-decoration: line-through; }
 .todo-del { flex: none; min-width: 40px; min-height: 40px; padding: 6px 10px; box-shadow: none; background: transparent; color: #b3261e; }
 .todo-month-done { color: var(--muted); font-size: .85rem; font-weight: 400; }
+.todo-now { border: 2px solid #e57ba5; }
+.todo-badge { background: #e57ba5; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: .75rem; font-weight: 700; }
+.todo-count { margin-left: auto; color: var(--muted); font-size: .85rem; font-weight: 400; }
+.todo-head { display: flex; align-items: baseline; gap: 8px; }
+.todo-head h2 { margin-bottom: 6px; }
+.todo-days { flex: none; background: #fde8d3; color: #7a4a1f; border-radius: 999px; padding: 1px 8px; font-size: .75rem; font-weight: 700; white-space: nowrap; margin-top: 3px; }
+.todo-days.urgent { background: #fde0e0; color: #b3261e; }
+.todo-item.todo-done { font-size: .92em; }
+.todo-note { margin-top: 2px; }
+.todo-note summary { color: var(--muted); font-size: .82rem; cursor: pointer; }
+.todo-note small { display: block; margin-top: 2px; }
 </style>
 <header><b>🌱 みらい</b><span id="headMonth"></span><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
 <main><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産</button><button data-tab="calendar">こよみ</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
@@ -891,10 +902,38 @@ function saveTodos(list,message){
 function todoDone(item){
  return item.repeat==='monthly'?item.doneMonth===japanDate().slice(0,7):Boolean(item.done);
 }
+function todoIcon(item){
+ if(item.icon)return item.icon;
+ const t=item.title;
+ if(/JKK|家賃|引っ越し|住宅/.test(t))return '🏠';
+ if(/バースデー|誕生日/.test(t))return '🎂';
+ if(/矯正|歯/.test(t))return '🦷';
+ if(/保険/.test(t))return '🛡️';
+ if(/資産|投資/.test(t))return '📈';
+ if(/配当|BlockFi/.test(t))return '💰';
+ if(/保育園|申請/.test(t))return '📝';
+ if(/学費|進級|学校|MEES/.test(t))return '📚';
+ if(/Amazon|返品|定期便|買い物/.test(t))return '🛒';
+ return '📌';
+}
+function todoDaysLeft(item){
+ if(!item.date||todoDone(item))return null;
+ const today=japanDate();
+ const diff=Math.round((Date.parse(item.date+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
+ return diff;
+}
 function todoItemHtml(item){
  const done=todoDone(item);
  const dateLabel=item.date?Number(item.date.slice(5,7))+'/'+Number(item.date.slice(8,10))+' ':'';
- return '<div class="todo-item'+(done?' todo-done':'')+'"><input type="checkbox" data-todo="'+escapeText(item.id)+'"'+(done?' checked':'')+' aria-label="完了にする"><span class="todo-text">'+dateLabel+escapeText(item.title)+(item.note?'<small>'+escapeText(item.note)+'</small>':'')+'</span><button type="button" class="todo-del" data-todo-del="'+escapeText(item.id)+'" aria-label="この項目を削除">✕</button></div>';
+ const days=todoDaysLeft(item);
+ const daysHtml=days===null||days>30?'':'<span class="todo-days'+(days<=7?' urgent':'')+'">'+(days<0?'期限切れ':days===0?'今日':'あと'+days+'日')+'</span>';
+ const noteHtml=item.note?'<details class="todo-note"><summary>詳しく</summary><small>'+escapeText(item.note)+'</small></details>':'';
+ return '<div class="todo-item'+(done?' todo-done':'')+'"><input type="checkbox" data-todo="'+escapeText(item.id)+'"'+(done?' checked':'')+' aria-label="完了にする"><span class="todo-text">'+todoIcon(item)+' '+dateLabel+escapeText(item.title)+noteHtml+'</span>'+daysHtml+'<button type="button" class="todo-del" data-todo-del="'+escapeText(item.id)+'" aria-label="この項目を削除">✕</button></div>';
+}
+function todoSectionHtml(title,items,extraClass,badge){
+ const remaining=items.filter(item=>!todoDone(item)).length;
+ const sorted=items.slice().sort((a,b)=>(todoDone(a)?1:0)-(todoDone(b)?1:0));
+ return '<section'+(extraClass?' class="'+extraClass+'"':'')+'><div class="todo-head"><h2>'+title+'</h2>'+(badge||'')+'<span class="todo-count">'+(remaining?'のこり'+remaining+'件':'済み ✓')+'</span></div>'+sorted.map(todoItemHtml).join('')+'</section>';
 }
 function calendarScreen(){
  const todos=todoList();
@@ -903,15 +942,27 @@ function calendarScreen(){
  const undated=todos.filter(item=>item.repeat!=='monthly'&&!item.date);
  const months=[...new Set(dated.map(item=>item.date.slice(0,7)))];
  const thisMonth=japanDate().slice(0,7);
+ const nearLimit=nextMonth(thisMonth);
  let html='';
  if(monthly.length){
-  html+='<section><h2>🔁 毎月 <span class="todo-month-done">'+monthLabel(thisMonth)+'分</span></h2>'+monthly.map(todoItemHtml).join('')+'</section>';
+  html+=todoSectionHtml('🔁 毎月 <span class="todo-month-done">'+monthLabel(thisMonth)+'分</span>',monthly,'','');
  }
+ const farItems=[];
  for(const monthKey of months){
-  html+='<section><h2>'+monthLabel(monthKey)+'</h2>'+dated.filter(item=>item.date.slice(0,7)===monthKey).map(todoItemHtml).join('')+'</section>';
+  const items=dated.filter(item=>item.date.slice(0,7)===monthKey);
+  if(monthKey<=nearLimit){
+   html+=todoSectionHtml(monthLabel(monthKey),items,monthKey===thisMonth?'todo-now':'',monthKey===thisMonth?'<span class="todo-badge">今月</span>':'');
+  }else{
+   farItems.push(...items);
+  }
+ }
+ if(farItems.length){
+  const farMonths=[...new Set(farItems.map(item=>item.date.slice(0,7)))];
+  const title=farMonths.length===1?monthLabel(farMonths[0]):monthLabel(farMonths[0])+'〜'+Number(farMonths[farMonths.length-1].slice(5,7))+'月';
+  html+=todoSectionHtml(title,farItems,'','');
  }
  if(undated.length){
-  html+='<section><h2>期限未定・未完了</h2>'+undated.map(todoItemHtml).join('')+'</section>';
+  html+=todoSectionHtml('期限未定・未完了',undated,'','');
  }
  if(!todos.length){
   html+='<section>やることはまだありません。下から追加できます。</section>';
