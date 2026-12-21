@@ -198,15 +198,23 @@ details.fold > .fold-body > section { margin-bottom: 0; padding: 0; border: 0; b
 .hero-small strong { display: inline; margin: 0; font-size: 1.5rem; }
 .hero-small .monthly-breakdown { margin: 8px 0 0; gap: 8px; }
 .hero-small .monthly-breakdown dd { font-size: 1rem; }
+.todo-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.todo-item:first-of-type { border-top: 0; }
+.todo-item input[type=checkbox] { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.todo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.todo-text small { display: block; }
+.todo-done .todo-text { color: var(--muted); text-decoration: line-through; }
+.todo-del { flex: none; min-width: 40px; min-height: 40px; padding: 6px 10px; box-shadow: none; background: transparent; color: #b3261e; }
+.todo-month-done { color: var(--muted); font-size: .85rem; font-weight: 400; }
 </style>
 <header><b>🌱 みらい</b><span id="headMonth"></span><a href="https://yumemayu.github.io/kondo/" target="_blank" rel="noopener">こんどを開く</a><button id="signout" hidden>ログアウト</button></header>
-<main><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
+<main><nav aria-label="画面"><button data-tab="month">今月</button><button data-tab="goals">貯める</button><button data-tab="assets">資産</button><button data-tab="calendar">こよみ</button></nav><p id="message" role="status"></p><div id="draft" hidden></div><div id="view"></div></main>
 <script src="config.js"></script>
 <script>
 const el=id=>document.getElementById(id);
 const config=window.MIRAI_CONFIG;
 let session=null, family=null, revision=0, busy=false;
-let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[],envelopes:null,envelopeSpent:{}};
+let state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[],envelopes:null,envelopeSpent:{},todos:null};
 
 const japanDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',dateStyle:'short'}).format(new Date());
 const yen=n=>new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(n);
@@ -846,18 +854,88 @@ function assetsScreen(){
   el('futureTree').innerHTML=futureTreeHtml(growth,v.years,total+projected);
  };
 }
+const DEFAULT_TODOS=[
+ {id:'jkk-monthly',title:'JKKアフォーダブル住宅 リスト確認',note:'中旬に公開 → 下旬に申込（抽選）。文京・近隣で55㎡以上が出たら検討',date:'',repeat:'monthly',done:false,doneMonth:'2026-12'},
+ {id:'jkk-2026-12',title:'12月 JKKリスト確認（文京該当なし・申込なし）',note:'',date:'2026-12-17',repeat:'',done:true,doneMonth:''},
+ {id:'iherb-2026-12',title:'iHerb定期便 確定（あと¥797で送料無料）',note:'',date:'2026-12-23',repeat:'',done:false,doneMonth:''},
+ {id:'mees-tuition-2027-01',title:'MEES学費引き落とし ¥606,375（3学期）',note:'',date:'2027-01-27',repeat:'',done:false,doneMonth:''},
+ {id:'nursery-apply-2027-01',title:'ひいろ保育園 転園申請締切 23:59',note:'希望順：まなびの森本駒込→アスク本駒込→茗荷谷ここわ→キッズパートナー千石。両親の就労証明書・マイナンバー用紙（郵送）',date:'2027-01-29',repeat:'',done:false,doneMonth:''},
+ {id:'amazon-return-2027-01',title:'Amazonビーズ針 返品期限（ファミマQR）',note:'',date:'2027-01-31',repeat:'',done:false,doneMonth:''},
+ {id:'nursery-result-2027-02',title:'保育園 転園結果通知（SMS＋郵送）',note:'',date:'2027-02-26',repeat:'',done:false,doneMonth:''},
+ {id:'hiiro-class-2027-04',title:'ひいろ 1歳児クラス進級',note:'',date:'2027-04-01',repeat:'',done:false,doneMonth:''},
+ {id:'mees-tuition-2027-spring',title:'MEES学費 1学期（請求が来たら金額記入）',note:'',date:'2027-04-01',repeat:'',done:false,doneMonth:''},
+ {id:'insurance-review',title:'保険の見直し（生命・医療・学資など、今の加入状況から確認）',note:'',date:'',repeat:'',done:false,doneMonth:''},
+ {id:'asset-plan',title:'資産運用の方針を決める（みらいの資産残高入力・MetaMask棚卸しも）',note:'',date:'',repeat:'',done:false,doneMonth:''},
+ {id:'blockfi-kroll',title:'BlockFi配当 $12,758.09 の受取手続き（Kroll）',note:'',date:'',repeat:'',done:false,doneMonth:''},
+];
+function todoList(){return Array.isArray(state.todos)?state.todos:DEFAULT_TODOS;}
+function todoDone(item){
+ return item.repeat==='monthly'?item.doneMonth===japanDate().slice(0,7):Boolean(item.done);
+}
+function todoItemHtml(item){
+ const done=todoDone(item);
+ const dateLabel=item.date?Number(item.date.slice(5,7))+'/'+Number(item.date.slice(8,10))+' ':'';
+ return '<div class="todo-item'+(done?' todo-done':'')+'"><input type="checkbox" data-todo="'+escapeText(item.id)+'"'+(done?' checked':'')+' aria-label="完了にする"><span class="todo-text">'+dateLabel+escapeText(item.title)+(item.note?'<small>'+escapeText(item.note)+'</small>':'')+'</span><button type="button" class="todo-del" data-todo-del="'+escapeText(item.id)+'" aria-label="この項目を削除">✕</button></div>';
+}
+function calendarScreen(){
+ const todos=todoList();
+ const monthly=todos.filter(item=>item.repeat==='monthly');
+ const dated=todos.filter(item=>item.repeat!=='monthly'&&item.date).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+ const undated=todos.filter(item=>item.repeat!=='monthly'&&!item.date);
+ const months=[...new Set(dated.map(item=>item.date.slice(0,7)))];
+ const thisMonth=japanDate().slice(0,7);
+ let html='';
+ if(monthly.length){
+  html+='<section><h2>🔁 毎月 <span class="todo-month-done">'+monthLabel(thisMonth)+'分</span></h2>'+monthly.map(todoItemHtml).join('')+'</section>';
+ }
+ for(const monthKey of months){
+  html+='<section><h2>'+monthLabel(monthKey)+'</h2>'+dated.filter(item=>item.date.slice(0,7)===monthKey).map(todoItemHtml).join('')+'</section>';
+ }
+ if(undated.length){
+  html+='<section><h2>期限未定・未完了</h2>'+undated.map(todoItemHtml).join('')+'</section>';
+ }
+ if(!todos.length){
+  html+='<section>やることはまだありません。下から追加できます。</section>';
+ }
+ html+=fold('todoAdd','＋ やることを追加','', '<form id="todoForm">'+field('title','やること','text','','required maxlength="120" placeholder="例：保育園の申請"')+field('date','日付（決まっていれば）','date','')+'<label><input type="checkbox" name="repeat" value="monthly"> 毎月繰り返す（JKKのリスト確認など）</label>'+field('note','メモ','text','','maxlength="200"')+'<button type="submit">追加</button></form>');
+ el('view').innerHTML=html;
+ wireFolds();
+ document.querySelectorAll('[data-todo]').forEach(box=>box.onchange=()=>{
+  const list=todoList().map(item=>({...item}));
+  const item=list.find(entry=>entry.id===box.dataset.todo);
+  if(!item)return;
+  if(item.repeat==='monthly')item.doneMonth=box.checked?thisMonth:'';
+  else item.done=box.checked;
+  state={...state,todos:list};
+  save(box.checked?'完了にしました。':'未完了に戻しました。');
+ });
+ document.querySelectorAll('[data-todo-del]').forEach(button=>button.onclick=()=>{
+  const item=todoList().find(entry=>entry.id===button.dataset.todoDel);
+  if(!item||!confirm('「'+item.title+'」を削除しますか？'))return;
+  state={...state,todos:todoList().filter(entry=>entry.id!==item.id)};
+  save('削除しました。');
+ });
+ el('todoForm').onsubmit=e=>{
+  e.preventDefault();
+  const v=values(e.target);
+  if(!v.title.trim())return;
+  const item={id:'todo-'+Date.now(),title:v.title.trim(),note:(v.note||'').trim(),date:v.repeat?'':(v.date||''),repeat:v.repeat?'monthly':'',done:false,doneMonth:''};
+  state={...state,todos:[...todoList(),item]};
+  save('やることを追加しました。');
+ };
+}
 function render(){
  renderDraft();
  el('headMonth').textContent=monthLabel(month);
  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
- ({month:monthScreen,goals:goalsScreen,assets:assetsScreen})[tab]();
+ ({month:monthScreen,goals:goalsScreen,assets:assetsScreen,calendar:calendarScreen})[tab]();
 }
 document.querySelector('nav').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;el('message').textContent='';render()}};
 el('signout').onclick=async ()=>{
  if(busy)return;
  try{await request('/auth/v1/logout',{method:'POST'})}catch{}
  session=null;try{localStorage.removeItem('mirai-session')}catch{}
- family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[],envelopes:null,envelopeSpent:{}};
+ family=null;state={ledger:{},goals:[],assets:{},reminder:null,weekly:{},weeklyReminder:null,assetHistory:[],envelopes:null,envelopeSpent:{},todos:null};
  el('signout').hidden=true;el('message').textContent='';signIn();
 };
 async function restoreSession(){
