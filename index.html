@@ -592,24 +592,26 @@ function monthScreen(){
   const planTotalHtml=planItems.length>1&&planUnset<planItems.length?'<div class="dash-plan-total">合計 '+yen(planTotal)+(planUnset?'（金額未定'+planUnset+'件）':'')+'</div>':'';
   return '<section class="dash-card"><h2>📅 '+(planMonth===month?Number(planMonth.slice(5,7))+'月':monthLabel(planMonth))+'の予定支出</h2>'+planItems.map(item=>'<div class="dash-plan"><span>'+escapeText(item.name)+'</span><b>'+(item.amount?yen(Number(item.amount)):'金額未定')+'</b></div>').join('')+planTotalHtml+'</section>';
  }).join('');
- const envSummaryCard='<section class="dash-card dash-env-card" id="dashEnvCard"><h2>🧺 よく買うもの（'+Number(month.slice(5,7))+'月）あと</h2><div class="dash-envs">'+envelopes.map((env,i)=>{
+ const LIFE=['食費','電気代','ガス代','水道代'];const envCard=(title,list)=>'<section class="dash-card dash-env-card"><h2>'+title+'</h2><div class="dash-envs">'+list.map(([env,i])=>{
   const b=env.budget;
   if(b===''||b==null||+b<=0)return '<button type="button" class="dash-env" data-dash-env="'+i+'">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left">予算未設定</span></button>';
   const remain=+b-envSums[i];
   const warn=remain<=+b/2?' warn':'';
   const left=remain>=0?yen(remain):yen(-remain)+' オーバー';
   return '<button type="button" class="dash-env" data-dash-env="'+i+'">'+envEmoji(env.name)+' '+escapeText(env.name)+'<span class="dash-left'+warn+'">'+left+'</span></button>';
- }).join('')+'</div><p class="dash-note">赤い金額は残りが予算の半分以下</p></section>';
+ }).join('')+'</div></section>';
+ const envPairs=envelopes.map((env,i)=>[env,i]);
+ const envSummaryCard=envCard('🧺 よく買うもの（'+Number(month.slice(5,7))+'月）あと',envPairs.filter(([e])=>!LIFE.includes(e.name)))+envCard('🏠 生活費（必須支出）',envPairs.filter(([e])=>LIFE.includes(e.name)));
  const dashboardHtml='<div class="dash-grid">'+planCards+envSummaryCard+'</div>';
  const weekEndDate=new Date(Date.UTC(...weekStart.split('-').map((v,i)=>i===1?Number(v)-1:Number(v))));weekEndDate.setUTCDate(weekEndDate.getUTCDate()+6);
  const weekEnd=weekEndDate.toISOString().slice(0,10);
  const weekAutoByEnv={};
- Object.values(state.envelopeSpent||{}).forEach(byEnv=>{if(!byEnv||typeof byEnv!=='object')return;Object.entries(byEnv).forEach(([name,entries])=>{if(!Array.isArray(entries))return;entries.forEach(e=>{if(e.date&&e.date>=weekStart&&e.date<=weekEnd)weekAutoByEnv[name]=(weekAutoByEnv[name]||0)+Number(e.amount||0);});});});
+ const past7Start=new Date(Date.now()-6*864e5).toISOString().slice(0,10);Object.values(state.envelopeSpent||{}).forEach(byEnv=>{if(!byEnv||typeof byEnv!=='object')return;Object.entries(byEnv).forEach(([name,entries])=>{if(!Array.isArray(entries))return;entries.forEach(e=>{if(e.date&&e.date>=past7Start&&e.date<=japanDate())weekAutoByEnv[name]=(weekAutoByEnv[name]||0)+Number(e.amount||0);});});});
  const weekAutoTotal=Object.values(weekAutoByEnv).reduce((t,v)=>t+v,0);
  const weekAutoDetail=Object.entries(weekAutoByEnv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([name,v])=>envEmoji(name)+' '+escapeText(name)+' '+yen(v)).join(' · ');
  const weekSpentValue=(weekEntry.spent!==undefined&&weekEntry.spent!==null&&weekEntry.spent!=='')?weekEntry.spent:weekAutoTotal;
- const weeklyAutoHtml='<p class="weekly-auto">よく買うものの記録から自動計算：<b>'+yen(weekAutoTotal)+'</b>'+(weekAutoDetail?'（'+weekAutoDetail+'）':'')+'<br><small>レシートの日付で集計しています。金額は書き換えて保存できます。</small></p>';
- const weeklyHtml=fold('weekly','今週の振り返り','自動計算 '+yen(weekAutoTotal)+(weekEntry.checked?' · 確認済み ✓':' · 未確認'),'<p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p>'+weeklyAutoHtml+'<form id="weeklyReview">'+number('spent','今週使った金額（円）',weekSpentValue)+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'') );
+ const weeklyAutoHtml='<p class="weekly-auto">過去7日で使った分（記録から自動計算）：<b>'+yen(weekAutoTotal)+'</b>'+(weeklyPace!==null?' · 目安まであと <b>'+yen(Math.max(0,weeklyPace-weekAutoTotal))+'</b>':'')+(weekAutoDetail?'（'+weekAutoDetail+'）':'')+'<br><small>レシートの日付で集計しています。金額は書き換えて保存できます。</small></p>';
+ const weeklyHtml=fold('weekly','振り返り（過去7日）','過去7日 '+yen(weekAutoTotal)+(weekEntry.checked?' · 確認済み ✓':' · 未確認'),'<p>'+weekLabel(weekStart)+' · 今週の目安 '+(weeklyPace===null?'—':yen(weeklyPace))+'（変動費＋お出かけの月予算から）</p>'+weeklyAutoHtml+'<form id="weeklyReview">'+number('spent','今週使った金額（円）',weekSpentValue)+field('note','今週のメモ','text',weekEntry.note||'')+'<button type="submit">'+(weekEntry.checked?'振り返りを更新':'今週の振り返りを保存')+'</button></form><p id="weeklyLeft" style="font-weight:700"></p>'+(weekEntry.checked?'<p>今週は確認済み ✓ '+weekEntry.checked+'</p>':'<p>まだ今週の振り返りは済んでいません。</p>')+'<p>今月の振り返り <span class="week-dots">'+weekDots+'</span></p><form id="weeklyReminder"><label>毎週の振り返り曜日<select name="dow">'+['月','火','水','木','金','土','日'].map((label,i)=>'<option value="'+i+'"'+(wr&&wr.dow===i?' selected':'')+'>'+label+'曜日</option>').join('')+'</select></label>'+field('time','通知時刻（日本時間）','time',wr?.time??'','required')+'<button type="submit">曜日を保存</button></form>'+(wr?'<p><button id="weeklyCalendar" type="button">毎週のリマインダーをカレンダーに追加</button></p>':'') );
  const recordTools=fold('record','月次の記録','','<button id="recordPrevious" type="button">先月の実績を記録</button>'+
   '<form id="recordReminder"><div class="record-fields">'+number('day','毎月の記録日',recordReminder?.day??'','min="1" max="31" required placeholder="例：5"')+
   field('time','通知時刻（日本時間）','time',recordReminder?.time??'','required')+
