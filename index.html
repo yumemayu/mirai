@@ -830,7 +830,7 @@ function goalsScreen(){
  el('view').innerHTML=budgetedBannerHtml()+'<div class="grid"><div>'+(state.goals.map((g,i)=>'<section><h2>'+escapeText(g.name)+'</h2>'+ (g.source?'<p>'+sourceLink(g.source)+'</p>':'') +goalTree(g.target>0?Math.min(1,g.saved/g.target):0)+'<b>'+yen(g.saved)+' / '+yen(g.target)+'</b><progress aria-label="目標の進捗" max="'+g.target+'" value="'+Math.min(g.saved,g.target)+'"></progress><p>'+escapeText(g.deadline)+' まで · あと '+yen(Math.max(0,g.target-g.saved))+'</p><form data-goal="'+i+'">'+number('saved','現在の積立額',g.saved)+'<button type="submit">積立額を更新</button></form></section>').join('')||'<section>旅行や買い物のために、最初の目標を追加しましょう。</section>')+'</div><section><h2>目標を追加</h2><form id="goal">'+field('name','目標の名前','text','','required maxlength="80"')+number('target','目標金額','','required min="1" max="1000000000000"')+field('deadline','期限（年・月）','month','','required')+'<button type="submit">追加</button></form></section></div>';
  wireBudgetedBanner();
  el('goal').onsubmit=e=>{e.preventDefault();const g=values(e.target);if(!g.name.trim())return;state.goals.push({...g,target:+g.target,saved:0});save('目標を追加しました。')};
- document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();state.goals[form.dataset.goal].saved=+values(form).saved;save('積立額を更新しました。')});
+ document.querySelectorAll('[data-goal]').forEach(form=>form.onsubmit=e=>{e.preventDefault();const v=values(form);const g=state.goals[form.dataset.goal];g.saved=+v.saved;g.account=v.account;g.rate=v.rate;save('積立額を更新しました。')});
 }
 function assetsScreen(){
  const history=(state.assetHistory||[]).slice().sort((a,b)=>a.month<b.month?-1:1);
