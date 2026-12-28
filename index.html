@@ -647,23 +647,6 @@ function monthScreen(){
   state.weekly=w;
   save('今週の振り返りを保存しました。');
  };
- el('weeklyReminder').onsubmit=e=>{
-  e.preventDefault();
-  const v=values(e.target);
-  state.weeklyReminder={dow:+v.dow,time:v.time};
-  save('毎週の振り返り曜日を保存しました。');
- };
- const updateWeeklyLeft=()=>{
-  const field=el('weeklyReview').elements.spent;
-  const spent=field.value===''?'':+field.value;
-  const left=el('weeklyLeft');
-  if(weeklyPace===null){left.textContent='月予算を入れると、今週あといくらか表示されます。';left.style.color='';return}
-  const amount=weeklyPace-(spent==='' ? 0 : spent);
-  if(amount>=0){left.textContent='今週あと '+yen(amount);left.style.color='';}
-  else{left.textContent='今週は目安を '+yen(-amount)+' オーバーしています';left.style.color='#c0392b';}
- };
- el('weeklyReview').elements.spent.addEventListener('input',updateWeeklyLeft);
- updateWeeklyLeft();
  const updateEnvelopes=()=>{
   if(openIdx<0)return;
   const form=el('envelopes');
