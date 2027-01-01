@@ -352,13 +352,14 @@ function wireFolds(){
 }
 let openEnv=null,openAdd=false;
 let draft=readDraft(location.hash);
+const draftFromHash=!!draft;
 if(!draft){
  try{draft=JSON.parse(sessionStorage.getItem('mirai-kondo-draft')||'null')}catch{}
 }
 if(draft){
  try{sessionStorage.setItem('mirai-kondo-draft',JSON.stringify(draft))}catch{}
 }
-if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+if(draftFromHash)history.replaceState(null,'',location.pathname+location.search);
 function forgetDraft(){
  draft=null;
  try{sessionStorage.removeItem('mirai-kondo-draft')}catch{}
@@ -575,9 +576,7 @@ function monthScreen(){
  const envMonthNav='<div class="env-month-nav"><button type="button" id="envPrevMonth" aria-label="前月を見る">◀</button><span class="env-month-label'+(isThisMonth?'':' past')+'">'+monthLabel(month)+'分'+(isThisMonth?'':'（今月ではありません）')+'</span><button type="button" id="envNextMonth" aria-label="翌月を見る">▶</button>'+(isThisMonth?'':'<button type="button" class="env-month-now" id="envThisMonth">今月に戻る</button>')+'</div>';
 
  const trendMonths=Object.keys(state.envelopeSpent||{}).sort().slice(-6);
- const GROUP_TREND=[['🧺 よく買うもの',['おやつ','フルーツ','工作','ビーズ','毛糸','日用品'],'#ea580c'],['🧒 子ども枠',['子供服','おもちゃ','文房具','本'],'#2563eb'],['🌸 たのしみ枠',['化粧品','食品福袋','炭酸水'],'#db2777'],['🏠 生活費',['食費','電気代','ガス代','水道代'],'#16a34a']];
- const groupTrendHtml=trendMonths.length>1?GROUP_TREND.map(([name,cats,color])=>{const vals=trendMonths.map(m=>cats.reduce((t,c)=>{const v=(state.envelopeSpent[m]||{})[c];return t+(Array.isArray(v)?v.reduce((a,e)=>a+Number(e.amount||0),0):(typeof v==='number'?v:0))},0));const mx=Math.max(...vals,1);return '<div class="trend-row"><span class="trend-name"><b>'+name+'</b></span><span class="trend-bars">'+vals.map((v,j)=>'<span class="trend-col" title="'+trendMonths[j]+' '+yen(v)+'"><span class="trend-bar" style="height:'+Math.max(3,Math.round(v/mx*36))+'px;background:'+color+'"></span><small>'+Number(trendMonths[j].slice(5,7))+'月</small><small>'+(v?yen(v):'—')+'</small></span>').join('')+'</span></div>'}).join(''):'';
- const trendHtml=trendMonths.length>1?'<div class="env-trend"><h3>📈 月ごとの推移</h3>'+groupTrendHtml+envelopes.map((env,i)=>{const vals=trendMonths.map(m=>{const v=(state.envelopeSpent[m]||{})[env.name];return Array.isArray(v)?v.reduce((t,e)=>t+Number(e.amount||0),0):(typeof v==='number'?v:0)});const mx=Math.max(...vals,1);return '<div class="trend-row"><span class="trend-name">'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><span class="trend-bars">'+vals.map((v,j)=>'<span class="trend-col" title="'+trendMonths[j]+' '+yen(v)+'"><span class="trend-bar" style="height:'+Math.max(3,Math.round(v/mx*36))+'px;background:'+envColor(i).bar+'"></span><small>'+Number(trendMonths[j].slice(5,7))+'月</small><small>'+(v?yen(v):'—')+'</small></span>').join('')+'</span></div>'}).join('')+'</div>':'';
+ const trendHtml=trendMonths.length>1?'<div class="env-trend"><h3>📈 月ごとの推移</h3>'+envelopes.map((env,i)=>{const vals=trendMonths.map(m=>{const v=(state.envelopeSpent[m]||{})[env.name];return Array.isArray(v)?v.reduce((t,e)=>t+Number(e.amount||0),0):(typeof v==='number'?v:0)});const mx=Math.max(...vals,1);return '<div class="trend-row"><span class="trend-name">'+envEmoji(env.name)+' '+escapeText(env.name)+'</span><span class="trend-bars">'+vals.map((v,j)=>'<span class="trend-col" title="'+trendMonths[j]+' '+yen(v)+'"><span class="trend-bar" style="height:'+Math.max(3,Math.round(v/mx*36))+'px;background:'+envColor(i).bar+'"></span><small>'+Number(trendMonths[j].slice(5,7))+'月</small><small>'+(v?yen(v):'—')+'</small></span>').join('')+'</span></div>'}).join('')+'</div>':'';
  const envelopesHtml=fold('envelopes','よく買うものの予算を入力',monthLabel(month)+'分',envMonthNav+'<p>変動費の中の目安です。ボタンを押すと詳細が開きます。買ったらその場で追加してください。<br><small>バーは残りの割合、赤い金額は残りが予算の半分以下の目印です。</small></p><div class="env-buttons">'+envelopes.map((env,i)=>{const c=envColor(i);return '<button type="button" class="env-btn" data-idx="'+i+'" aria-pressed="'+(openEnv===env.name)+'" style="--env-bg:'+c.bg+';--env-ink:'+c.ink+';--env-active:'+c.active+';--env-bar:'+c.bar+'">'+envBtnInner(env,i)+'</button>'}).join('')+'<button type="button" class="env-btn" data-add="1" aria-pressed="'+openAdd+'" style="--env-bg:'+ENV_COLORS[5].bg+';--env-ink:'+ENV_COLORS[5].ink+';--env-active:'+ENV_COLORS[5].active+'"><span class="env-title">＋ 追加</span></button></div>'+envDetail+addForm);
  const importedTotal=imported.reduce((total,item)=>total+Number(item.amount||0),0);
  const spentImported=imported.reduce((total,item)=>total+(item.spent?Number(item.amount||0):0),0);
