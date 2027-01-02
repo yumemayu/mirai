@@ -352,13 +352,14 @@ function wireFolds(){
 }
 let openEnv=null,openAdd=false;
 let draft=readDraft(location.hash);
+const draftFromHash=!!draft;
 if(!draft){
  try{draft=JSON.parse(sessionStorage.getItem('mirai-kondo-draft')||'null')}catch{}
 }
 if(draft){
  try{sessionStorage.setItem('mirai-kondo-draft',JSON.stringify(draft))}catch{}
 }
-if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+if(draftFromHash)history.replaceState(null,'',location.pathname+location.search);
 function forgetDraft(){
  draft=null;
  try{sessionStorage.removeItem('mirai-kondo-draft')}catch{}
